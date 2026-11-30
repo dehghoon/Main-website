@@ -278,6 +278,14 @@ export async function prepareGpt7Handoff(
     process.env.GPT7_GITHUB_REPO?.trim() || "linkoteq-structural-detection";
   const branch = process.env.GPT7_GITHUB_BRANCH?.trim() || "main";
   const repository = `${owner}/${repo}`;
+  const destination = await githubJson<{ private: boolean }>(
+    `https://api.github.com/repos/${owner}/${repo}`,
+    { method: "GET" },
+    token,
+  );
+  if (destination.private !== true) {
+    throw new Error("private_github_repository_required_for_website_source_artifacts");
+  }
 
   const exportPath = buildGpt7ExportPath({
     originalFilename: typedSource.original_filename || typedCandidate.original_filename,
@@ -287,6 +295,7 @@ export async function prepareGpt7Handoff(
   const originalSourcePath = `${exportPath}/original/${sourceFilename(typedSource)}`;
   const annotationsPath = `${exportPath}/annotations.json`;
   const manifestPath = `${exportPath}/manifest.json`;
+  const intakePath = `${exportPath}/intake.json`;
 
   const files: GithubFile[] = [
     {
@@ -370,6 +379,7 @@ export async function prepareGpt7Handoff(
     yolo_image_file: yoloImagePath,
     rendered_image: renderedImage,
     annotations_file: annotationsPath,
+    intake_file: intakePath,
     annotation_coordinate_space: pkg.coordinate_space,
     annotation_unit: pkg.unit,
     transform: pkg.transform,
@@ -381,6 +391,11 @@ export async function prepareGpt7Handoff(
   };
 
   files.push(
+    {
+      path: intakePath,
+      content: `${JSON.stringify(pkg, null, 2)}\n`,
+      encoding: "utf-8",
+    },
     {
       path: annotationsPath,
       content: `${JSON.stringify(annotationDocument, null, 2)}\n`,
