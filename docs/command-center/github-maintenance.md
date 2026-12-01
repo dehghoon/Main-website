@@ -20,10 +20,10 @@ GitHub mutations are separate API operations, not an atomic transaction with the
 
 ## Credentials and deployment
 
-- `COMMAND_CENTER_GITHUB_READ_TOKEN`: server-only GitHub read credential for the registered repositories, including private repositories where needed. Without it, public anonymous reads may work but GitHub rate limits are much lower; private repositories show unavailable.
-- `COMMAND_CENTER_GITHUB_WRITE_TOKEN`: separate server-only credential. Required for in-app actions. Grant only repository permissions needed for PR close/merge and branch deletion, with access limited to the registered repositories. GitHub policy remains authoritative. Do not place either credential in `NEXT_PUBLIC_*`, client code, URLs, or repository files.
+- `COMMAND_CENTER_GITHUB_READ_TOKEN`: server-only GitHub read credential for the registered repositories, including private repositories where needed. Without either read or fallback credentials, public anonymous reads may work but GitHub rate limits are much lower; private repositories show unavailable.
+- `COMMAND_CENTER_GITHUB_WRITE_TOKEN`: dedicated server-only credential, preferred for in-app actions. Grant only repository permissions needed for PR close/merge and branch deletion, with access limited to the registered repositories. GitHub policy remains authoritative. Do not place either credential in `NEXT_PUBLIC_*`, client code, URLs, or repository files.
 
-Until a write credential is provisioned, action buttons remain disabled and GitHub links remain available for native review. The UI does not claim connected write access just because the ChatGPT GitHub connector can write. Existing unrelated workload tokens are not reused.
+Until a write credential is provisioned, action buttons remain disabled and GitHub links remain available for native review. The UI does not claim connected write access just because the ChatGPT GitHub connector can write. At the owner's request, the existing server-only `GPT7_GITHUB_TOKEN` is used as a fallback for reads and writes when dedicated credentials are absent. Its value is never read back or sent to the browser. Credential presence enables the controls but does not prove repository permissions: GitHub rejects operations outside the token's actual grants.
 
 Set credentials through the deployment provider's secret settings and redeploy. No real cleanup actions are executed as feature validation. The policy and mocked mutation tests cover stale PRs, changed revisions, protected/active/unmerged branches, missing CI, missing confirmation and missing credentials.
 
