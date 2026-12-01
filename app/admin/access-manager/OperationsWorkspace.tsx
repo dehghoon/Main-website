@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Boxes, GitPullRequest, Layers3, Megaphone, Network } from "lucide-react";
 import GitHubProgress from "./GitHubProgress";
+import GitHubMaintenance from "./GitHubMaintenance";
 import { additionalDevelopmentTools } from "@/lib/command-center/development-tools";
 import BlogReports from "./BlogReports";
 import NewsReports from "./NewsReports";
@@ -17,7 +18,7 @@ type Tool = {
   evidencePath: string | null;
 };
 type Snapshot = { inspectedAt: string; latestAvailableVersion: string; tools: Tool[] };
-type View = "coordination" | "tools" | "marketing";
+type View = "coordination" | "tools" | "marketing" | "github";
 
 const steps = [
   ["GPT-1", "مشخصات مهندسی", "آیین‌نامه، فرضیات و معیار پذیرش"],
@@ -278,6 +279,7 @@ const tabs = [
   { id: "coordination", label: "هماهنگی GPTها", icon: Network },
   { id: "tools", label: "توسعهٔ ابزارها", icon: Boxes },
   { id: "marketing", label: "بازاریابی", icon: Megaphone },
+  { id: "github", label: "وضعیت و پاک‌سازی GitHub", icon: GitPullRequest },
 ] as const;
 
 export default function OperationsWorkspace({ token }: { token: string }) {
@@ -394,6 +396,8 @@ export default function OperationsWorkspace({ token }: { token: string }) {
         </article>}
       </>}
     </div>}
+
+    {view === "github" && <GitHubMaintenance token={token} />}
 
     {view === "marketing" && <div className={styles.panel}>
       <div className={styles.title}><Megaphone aria-hidden="true" /><h2>گردش‌کار بازاریابی <bdi>GPT-8</bdi></h2></div>
