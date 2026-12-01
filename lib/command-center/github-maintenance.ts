@@ -9,10 +9,11 @@ export const maintenanceRepositories = [...new Set([
 export class MaintenanceError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
-const readToken = () => process.env.COMMAND_CENTER_GITHUB_READ_TOKEN?.trim();
-const writeToken = () => process.env.COMMAND_CENTER_GITHUB_WRITE_TOKEN?.trim();
+const readToken = () => process.env.COMMAND_CENTER_GITHUB_READ_TOKEN?.trim() || process.env.GPT7_GITHUB_TOKEN?.trim();
+const writeToken = () => process.env.COMMAND_CENTER_GITHUB_WRITE_TOKEN?.trim() || process.env.GPT7_GITHUB_TOKEN?.trim();
 export function writesConfigured() { return Boolean(writeToken()); }
-// A deliberately separate write credential is never sent to the browser.
+// Reuse the existing server credential; a dedicated maintenance token takes priority.
+// GitHub enforces its repository permissions on every request. Never expose it to the browser.
 export async function gh(repository: string, path: string, method = 'GET', body?: unknown) {
   if (!maintenanceRepositories.includes(repository)) throw new MaintenanceError(400, 'unknown_repository');
   const token = method === 'GET' ? (readToken() || writeToken()) : writeToken();
