@@ -30,6 +30,13 @@ const steps = [
   ["GPT-3 / GPT-4", "استقرار و آزمون نهایی", "استقرار مصوب و آزمون نماینده در محیط اصلی"],
 ] as const;
 
+const detectionHandoff = {
+  id: "structural-detection-evidence-v0.2",
+  contract: "https://github.com/dehghoon/linkoteq-structural-detection/blob/main/contracts/structural-detection-evidence-v0.2.md",
+  status: "قرارداد v0.2 فعال و مرز تحویل بررسی شده؛ آموزش، آداپتور اجرا و آزمون سرتاسری در انتظار",
+  stage: ["GPT-7 → GPT-6", "نقطهٔ اتصال مشترک: تحویل شواهد تشخیص به PDF to Model", "قرارداد فعال؛ اتصال عملیاتی کامل نیست"] as const,
+} as const;
+
 const drawingStages: Record<string, readonly (readonly [string, string, string])[]> = {
   "Structural Labeling": [
     [
@@ -51,7 +58,10 @@ const drawingStages: Record<string, readonly (readonly [string, string, string])
       "GPT-7",
       "کنترل منشأ، مختصات، کیفیت و تصمیم مستقل دربارهٔ پذیرش داده",
       "پذیرش جدا از تأیید مالک است"
-    ]
+    ],
+    ["GPT-7", "بنچمارک، آموزش و ارزیابی مدل از داده‌های پذیرفته‌شده", "آموزش نیازمند مجوز؛ اجرا در انتظار"],
+    ["GPT-7", "ثبت نسخهٔ تأییدشده و ساخت آداپتور اجرای تشخیص", "اجرای این مرحله در انتظار"],
+    detectionHandoff.stage
   ],
   "PDF to Model": [
     [
@@ -154,11 +164,7 @@ const drawingStages: Record<string, readonly (readonly [string, string, string])
       "ساخت و آزمون آداپتور inference",
       "اجرای این مرحله در انتظار"
     ],
-    [
-      "GPT-7",
-      "تحویل شواهد ستون، تیر و دیوار با اطمینان، منشأ و مختصات صفحه",
-      "قرارداد v0.2 فعال؛ خروجی مدل آموزش‌دیده در انتظار"
-    ],
+    detectionHandoff.stage,
     [
       "GPT-6",
       "اعتبارسنجی نسخه، شناسهٔ صفحه، منشأ و مختصات شواهد",
@@ -346,6 +352,16 @@ export default function OperationsWorkspace({ token }: { token: string }) {
           )}</ol> : <ol className={styles.flow}>{steps.map(([agent, name], index) => <li key={name} data-evidence={evidence.stage === index}>
             <span className={styles.agent} dir="ltr">{agent}</span><strong>{name}</strong><small>{evidence.stage === index ? "شاهد ثبت‌شده" : "نیازمند بررسی این مرحله"}</small>
           </li>)}</ol>}
+          {drawingStages[selected] && <section aria-label="اتصال لیبلینگ و PDF to Model" className={styles.next}>
+            <strong>اتصال مشترک لیبلینگ و PDF to Model</strong>
+            <p>لیبلینگ دستی → تأیید مالک → پذیرش مستقل GPT-7 → دیتاست → آموزش و ارزیابی → نسخهٔ تأییدشدهٔ تشخیص → شواهد تشخیص → بازسازی GPT-6</p>
+            <p>{detectionHandoff.status}</p>
+            <p>در PDF to Model، دریافت و اعتبارسنجی شواهد پیش از تطبیق و بازسازی هندسه انجام می‌شود. برچسب دستی مستقیماً مدل سه‌بعدی نمی‌سازد؛ آموزش نیز برای هر PDF جدید تکرار نمی‌شود.</p>
+            <a href={detectionHandoff.contract}>قرارداد مشترک StructuralDetectionEvidence v0.2</a>
+            <p><a href="https://github.com/dehghoon/linkoteq-structural-detection/blob/main/project-status.json">وضعیت فرستنده GPT-7</a> · <a href="https://github.com/dehghoon/linkoteq-drawing-reconstruction/blob/main/project-status.json">وضعیت گیرنده GPT-6</a></p>
+            <button type="button" onClick={() => setSelected(selected === "Structural Labeling" ? "PDF to Model" : "Structural Labeling")}>نمایش همین اتصال در مسیر {selected === "Structural Labeling" ? "PDF to Model" : "Structural Labeling"}</button>
+            <small>وضعیت بر پایهٔ بررسی مخازن در ۱ دسامبر ۲۰۲۶ است؛ تأیید قرارداد به معنی آماده‌بودن اجرای تولید نیست.</small>
+          </section>}
           <p>{evidence.observation}</p>
           <dl className={styles.facts}>
             <div><dt>مرز فعلی Core</dt><dd dir="ltr">{tool.currentCore}</dd></div>
