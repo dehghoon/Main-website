@@ -160,15 +160,15 @@ const drawingStages: Record<string, readonly (readonly [string, string, string])
     ],
     [
       "GPT-6",
-      "کالیبراسیون مقیاس",
-      "پیاده‌سازی ثبت شده"
+      "بررسی اولیهٔ شواهد مقیاس",
+      "تأیید مقیاس پیش از ثبت هندسهٔ فیزیکی الزامی است"
     ],
     [
       "GPT-6",
       "OCR و بازبینی نام گریدها",
       "قابل پیشبرد پیش از YOLO"
     ],
-    ["GPT-6 → GPT-7", "ارسال تصویر صفحه و درخواست تشخیص با شناسهٔ منبع، صفحه و تبدیل مختصات", "مرحلهٔ اتصال موردنیاز؛ آداپتور اجرا و آزمون سرتاسری در انتظار"],
+    ["GPT-6 → GPT-7", "ارسال درخواست تشخیص: تصویر ثابت صفحه، شناسهٔ منبع و صفحه، ابعاد پیکسلی، مختصات source-page، نسخهٔ قرارداد و کلاس‌ها و منشأ پیش‌پردازش", "مرحلهٔ اتصال موردنیاز؛ آداپتور اجرا و آزمون سرتاسری در انتظار"],
     ["GPT-7", "تشخیص ستون، تیر و دیوار با نسخهٔ تأییدشدهٔ مدل", "اجرای تشخیص در انتظار؛ آموزش برای هر PDF تکرار نمی‌شود"],
     detectionHandoff.stage,
     [
@@ -372,6 +372,8 @@ export default function OperationsWorkspace({ token }: { token: string }) {
             <p>{detectionHandoff.status}</p>
             <p>در PDF to Model، دریافت و اعتبارسنجی شواهد پیش از تطبیق و بازسازی هندسه انجام می‌شود. برچسب دستی مستقیماً مدل سه‌بعدی نمی‌سازد؛ آموزش نیز برای هر PDF جدید تکرار نمی‌شود.</p>
             <a href={detectionHandoff.contract}>قرارداد مشترک StructuralDetectionEvidence v0.2</a>
+            <p><a href="https://github.com/dehghoon/linkoteq-drawing-reconstruction/blob/main/docs/UPLOAD_TO_3D_CONTRACT.md">قرارداد درخواست GPT-6 به GPT-7</a> · <a href="https://github.com/dehghoon/linkoteq-drawing-reconstruction/blob/main/docs/RECONSTRUCTION_SPEC.md">مشخصات بازسازی و قرارداد فعال v0.2</a></p>
+            <small>سند Upload to 3D هنوز ارجاع تاریخی v0.1 دارد؛ کلاس‌های فعال ستون، تیر و دیوار از قرارداد v0.2 پیروی می‌کنند.</small>
             <p><a href="https://github.com/dehghoon/linkoteq-structural-detection/blob/main/project-status.json">وضعیت فرستنده GPT-7</a> · <a href="https://github.com/dehghoon/linkoteq-drawing-reconstruction/blob/main/project-status.json">وضعیت گیرنده GPT-6</a></p>
             <button type="button" onClick={() => setSelected(selected === "Structural Labeling" ? "PDF to Model" : "Structural Labeling")}>نمایش همین اتصال در مسیر {selected === "Structural Labeling" ? "PDF to Model" : "Structural Labeling"}</button>
             <small>وضعیت بر پایهٔ بررسی مخازن در ۱ دسامبر ۲۰۲۶ است؛ تأیید قرارداد به معنی آماده‌بودن اجرای تولید نیست.</small>
