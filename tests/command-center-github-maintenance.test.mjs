@@ -29,12 +29,12 @@ test('protected, active and unmerged branch deletion fails closed', () => {
   }
   assert.equal(allowedActions({ ...merged, ahead: 3, mergedHead: true }).canDelete, true, 'exact merged head permits squash-merged branch cleanup');
 });
-function harness({ behind = 0, protectedBranch = false, open = true, configured = true, mainSha = good.baseSha, headSha = good.headSha } = {}) {
+function harness({ behind = 0, protectedBranch = false, open = true, configured = true, fallback = false, mainSha = good.baseSha, headSha = good.headSha } = {}) {
   const calls = [];
   const repo = 'dehghoon/test-tool';
   const pr = { number: 1, state: 'open', head: { ref: 'feature', sha: headSha, repo: { full_name: repo } }, base: { ref: 'main' }, draft: false, mergeable: true, mergeable_state: 'clean' };
   const context = {
-    exports: {}, process: { env: configured ? { COMMAND_CENTER_GITHUB_WRITE_TOKEN: 'test-only-placeholder' } : {} },
+    exports: {}, process: { env: configured ? { COMMAND_CENTER_GITHUB_WRITE_TOKEN: 'test-only-placeholder' } : fallback ? { GPT7_GITHUB_TOKEN: 'test-only-fallback' } : {} },
     AbortSignal, console: { info() {} }, URLSearchParams,
     require(name) {
       if (name.includes('repository-snapshot')) return { default: { tools: [{ repository: repo }], coreRepository: repo } };
@@ -96,4 +96,11 @@ test('clean current reviewed PR uses expected-head merge; closure does not delet
   await assert.rejects(close.service.act(close.repo, { ...input, action: 'close-pr' }), /review_reason_required/);
   await close.service.act(close.repo, { ...input, action: 'close-pr', reason: 'Replaced by reviewed PR #2' });
   assert.deepEqual(close.calls.filter(c => c.method !== 'GET').map(c => [c.method, c.path]), [['PATCH', '/pulls/1']]);
+});
+
+test('existing server credential supports reviewed actions without a dedicated token', async () => {
+  const h = harness({ configured: false, fallback: true });
+  assert.equal(h.service.writesConfigured(), true);
+  await h.service.act(h.repo, input);
+  assert.deepEqual(h.calls.filter(c => c.method !== 'GET').map(c => [c.method, c.path]), [['PUT', '/pulls/1/merge']]);
 });
