@@ -393,6 +393,7 @@ export default function OperationsWorkspace({ token }: { token: string }) {
           </div>
           {selected === "Structural Labeling" && <p><a href="/structural-labeling">باز کردن محیط لیبلینگ</a> · <a href="/structural-labeling/regionkit">RegionKit — لیبلینگ دستی</a> · <a href="https://github.com/dehghoon/linkoteq-structural-detection">مخزن دریافت GPT-7</a></p>}
           <GitHubProgress key={tool.tool} token={token} tool={tool.tool} />
+          <GitHubMaintenance key={tool.repository} token={token} repository={tool.repository} />
         </article>}
       </>}
     </div>}

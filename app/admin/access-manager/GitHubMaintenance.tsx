@@ -13,7 +13,7 @@ const recommendations: Record<string, string> = {
   'conflict-review-required': 'تعارض دارد؛ مرج مستقیم پیشنهاد نمی‌شود.',
   'review-current-diff': 'تغییرات فعلی را بررسی کنید؛ عمر PR به‌تنهایی دلیل بستن یا مرج نیست.',
 };
-export default function GitHubMaintenance({ token }: { token: string }) {
+export default function GitHubMaintenance({ token, repository }: { token: string; repository?: string }) {
   const [repos, setRepos] = useState<string[]>([]);
   const [records, setRecords] = useState<Record<string, Inventory>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -36,7 +36,11 @@ export default function GitHubMaintenance({ token }: { token: string }) {
     setRecords({}); setErrors({}); setReview(null); setPendingAction(null); setConfirmed(false);
     async function load() {
       try {
-        const { repositories } = await read(new URLSearchParams(), controller.signal);
+        const registry = await read(new URLSearchParams(), controller.signal);
+        const repositories: string[] = repository
+          ? registry.repositories.filter((repo: string) => repo === repository)
+          : registry.repositories;
+        if (repository && repositories.length === 0) throw new Error('unknown_repository');
         if (controller.signal.aborted) return;
         setRepos(repositories);
         setSelected(current => current && repositories.includes(current) ? current : repositories[0]);
@@ -57,7 +61,7 @@ export default function GitHubMaintenance({ token }: { token: string }) {
     }
     void load();
     return () => controller.abort();
-  }, [read, revision]);
+  }, [read, revision, repository]);
   const current = records[selected];
   async function examine(target: { pr?: number; branch?: string }) {
     setBusy(true); setReview(null); setMessage(''); setConfirmed(false); setReason(''); setPendingAction(null);
@@ -84,11 +88,11 @@ export default function GitHubMaintenance({ token }: { token: string }) {
     } catch { setMessage('اقدام انجام نشد یا نتیجه تأیید نشد؛ وضعیت GitHub را دوباره بخوانید. تغییر نسخه، محدودیت دسترسی یا بررسی‌های لازم ممکن است مانع شده باشد.'); setConfirmed(false); }
     finally { setBusy(false); }
   }
-  return <section className={styles.panel} aria-label="وضعیت و پاک‌سازی مخزن‌ها">
-    <h2>وضعیت و پاک‌سازی GitHub · همهٔ مخزن‌های ثبت‌شده</h2>
+  return <section className={styles.panel} aria-label={repository ? `وضعیت و پاک‌سازی ${repository}` : "وضعیت و پاک‌سازی مخزن‌ها"}>
+    <h2>وضعیت و پاک‌سازی GitHub · {repository ? <bdi>{repository.split('/')[1]}</bdi> : 'همهٔ مخزن‌های ثبت‌شده'}</h2>
     <p>PR باز، برنچ باقی‌مانده و تغییرات نسبت به شاخهٔ اصلی. هیچ موردی خودکار بسته، حذف یا مرج نمی‌شود. قدیمی بودن و CI سبزِ گذشته به معنی بی‌نیازی یا امن بودن مرج نیست.</p>
-    <button type="button" disabled={busy} onClick={() => { setMessage(''); setRevision(v => v + 1); }}>خواندن دوبارهٔ همهٔ مخزن‌ها</button>
-    <div className={styles.toolPicker}>{repos.map(repo => <button type="button" key={repo} disabled={busy} aria-pressed={selected === repo} onClick={() => { setSelected(repo); setReview(null); setPendingAction(null); }}><bdi>{repo.split('/')[1]}</bdi> · {records[repo] ? `${records[repo].complete ? '' : 'حداقل '}${records[repo].pullRequests.length} PR / ${records[repo].branches.filter(b => b.name !== records[repo].defaultBranch).length} برنچ فرعی` : errors[repo] ? 'دریافت ناموفق' : 'در حال خواندن…'}</button>)}</div>
+    <button type="button" disabled={busy} onClick={() => { setMessage(''); setRevision(v => v + 1); }}>{repository ? 'به‌روزرسانی وضعیت این ابزار' : 'خواندن دوبارهٔ همهٔ مخزن‌ها'}</button>
+    {!repository && <div className={styles.toolPicker}>{repos.map(repo => <button type="button" key={repo} disabled={busy} aria-pressed={selected === repo} onClick={() => { setSelected(repo); setReview(null); setPendingAction(null); }}><bdi>{repo.split('/')[1]}</bdi> · {records[repo] ? `${records[repo].complete ? '' : 'حداقل '}${records[repo].pullRequests.length} PR / ${records[repo].branches.filter(b => b.name !== records[repo].defaultBranch).length} برنچ فرعی` : errors[repo] ? 'دریافت ناموفق' : 'در حال خواندن…'}</button>)}</div>}
     {message && <p role="status">{message}</p>}
     {errors[selected] && <p role="alert">{errors[selected]}</p>}
     {current && <>
