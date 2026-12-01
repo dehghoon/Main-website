@@ -37,58 +37,8 @@ const detectionHandoff = {
   stage: ["GPT-7 → GPT-6", "نقطهٔ اتصال مشترک: تحویل شواهد تشخیص به PDF to Model", "قرارداد فعال؛ اتصال عملیاتی کامل نیست"] as const,
 } as const;
 
-const drawingStages: Record<string, readonly (readonly [string, string, string])[]> = {
-  "Structural Labeling": [
-    [
-      "کارمند",
-      "برچسب‌گذاری دستی ستون، تیر و دیوار در RegionKit",
-      "گردش‌کار ثبت شده"
-    ],
-    [
-      "مالک",
-      "بازبینی بصری، تأیید یا درخواست اصلاح",
-      "گردش‌کار ثبت شده"
-    ],
-    [
-      "وب‌سایت",
-      "اعتبارسنجی بسته و ارسال به صف GPT-7 پس از تأیید مالک",
-      "مسیر تحویل ثبت شده"
-    ],
-    [
-      "GPT-7",
-      "کنترل منشأ، مختصات، کیفیت و تصمیم مستقل دربارهٔ پذیرش داده",
-      "پذیرش جدا از تأیید مالک است"
-    ],
-    ["GPT-7", "بنچمارک، آموزش و ارزیابی مدل از داده‌های پذیرفته‌شده", "آموزش نیازمند مجوز؛ اجرا در انتظار"],
-    ["GPT-7", "ثبت نسخهٔ تأییدشده و ساخت آداپتور اجرای تشخیص", "اجرای این مرحله در انتظار"],
-    detectionHandoff.stage
-  ],
-  "PDF to Model": [
-    [
-      "GPT-6",
-      "نرمال‌سازی PDF و تصویر",
-      "پیاده‌سازی ثبت شده"
-    ],
-    [
-      "GPT-6",
-      "ثبت تبدیل مختصات صفحه",
-      "پیاده‌سازی ثبت شده"
-    ],
-    [
-      "GPT-6",
-      "استخراج گرید اولیه",
-      "پیاده‌سازی ثبت شده"
-    ],
-    [
-      "GPT-6",
-      "کالیبراسیون مقیاس",
-      "پیاده‌سازی ثبت شده"
-    ],
-    [
-      "GPT-6",
-      "OCR و بازبینی نام گریدها",
-      "قابل پیشبرد پیش از YOLO"
-    ],
+// Dataset preparation is a prerequisite lifecycle, not a per-PDF runtime step.
+const detectorPreparationStages = [
     [
       "کارمند / مالک / وب‌سایت",
       "ثبت دستی برچسب در RegionKit",
@@ -164,6 +114,62 @@ const drawingStages: Record<string, readonly (readonly [string, string, string])
       "ساخت و آزمون آداپتور inference",
       "اجرای این مرحله در انتظار"
     ],
+] as const;
+
+const drawingStages: Record<string, readonly (readonly [string, string, string])[]> = {
+  "Structural Labeling": [
+    [
+      "کارمند",
+      "برچسب‌گذاری دستی ستون، تیر و دیوار در RegionKit",
+      "گردش‌کار ثبت شده"
+    ],
+    [
+      "مالک",
+      "بازبینی بصری، تأیید یا درخواست اصلاح",
+      "گردش‌کار ثبت شده"
+    ],
+    [
+      "وب‌سایت",
+      "اعتبارسنجی بسته و ارسال به صف GPT-7 پس از تأیید مالک",
+      "مسیر تحویل ثبت شده"
+    ],
+    [
+      "GPT-7",
+      "کنترل منشأ، مختصات، کیفیت و تصمیم مستقل دربارهٔ پذیرش داده",
+      "پذیرش جدا از تأیید مالک است"
+    ],
+    ["GPT-7", "بنچمارک، آموزش و ارزیابی مدل از داده‌های پذیرفته‌شده", "آموزش نیازمند مجوز؛ اجرا در انتظار"],
+    ["GPT-7", "ثبت نسخهٔ تأییدشده و ساخت آداپتور اجرای تشخیص", "اجرای این مرحله در انتظار"],
+    detectionHandoff.stage
+  ],
+  "PDF to Model": [
+    [
+      "GPT-6",
+      "نرمال‌سازی PDF و تصویر",
+      "پیاده‌سازی ثبت شده"
+    ],
+    [
+      "GPT-6",
+      "ثبت تبدیل مختصات صفحه",
+      "پیاده‌سازی ثبت شده"
+    ],
+    [
+      "GPT-6",
+      "استخراج گرید اولیه",
+      "پیاده‌سازی ثبت شده"
+    ],
+    [
+      "GPT-6",
+      "کالیبراسیون مقیاس",
+      "پیاده‌سازی ثبت شده"
+    ],
+    [
+      "GPT-6",
+      "OCR و بازبینی نام گریدها",
+      "قابل پیشبرد پیش از YOLO"
+    ],
+    ["GPT-6 → GPT-7", "ارسال تصویر صفحه و درخواست تشخیص با شناسهٔ منبع، صفحه و تبدیل مختصات", "مرحلهٔ اتصال موردنیاز؛ آداپتور اجرا و آزمون سرتاسری در انتظار"],
+    ["GPT-7", "تشخیص ستون، تیر و دیوار با نسخهٔ تأییدشدهٔ مدل", "اجرای تشخیص در انتظار؛ آموزش برای هر PDF تکرار نمی‌شود"],
     detectionHandoff.stage,
     [
       "GPT-6",
@@ -322,7 +328,7 @@ export default function OperationsWorkspace({ token }: { token: string }) {
           <span className={styles.agent} dir="ltr">{agent}</span><strong>{name}</strong><small>{output}</small>
         </li>)}</ol>
         <div className={styles.aux}>
-          <p><b dir="ltr">GPT-7 → GPT-6 → GPT-3</b><br />شواهد تشخیص → بازسازی و اعتبارسنجی هندسه → اتصال به برنامه</p>
+          <p><b dir="ltr">GPT-6 → GPT-7 → GPT-6 → GPT-3</b><br />آماده‌سازی صفحه و درخواست تشخیص → تشخیص عناصر → بازسازی و اعتبارسنجی هندسه → اتصال به برنامه</p>
           <p><b dir="ltr">GPT-4 ↔ GPT-5</b><br />درخواست بازبینی امنیت → ارجاع اصلاح → بررسی مجدد</p>
           <p><b dir="ltr">GPT-4 → GPT-8</b><br />شواهد قابلیت و نسخهٔ تأییدشده برای تهیهٔ محتوا</p>
         </div>
@@ -347,6 +353,13 @@ export default function OperationsWorkspace({ token }: { token: string }) {
         </div>
         {tool && evidence && <article className={styles.record}>
           <div className={styles.recordTop}><h3 dir="ltr">{tool.tool}</h3><a dir="ltr" href={`https://github.com/${tool.repository}`}>GitHub <ArrowUpRight size={15}/></a></div>
+          {selected === "PDF to Model" && <>
+            <p>مسیر پردازش هر PDF با GPT-6 شروع می‌شود: آماده‌سازی صفحه → درخواست تشخیص از GPT-7 → دریافت شواهد → ادامهٔ بازسازی در GPT-6. استخراج گرید، OCR و بررسی مقیاس در سمت GPT-6 است؛ این فهرست الزام به پایان همهٔ آن‌ها پیش از درخواست تشخیص ایجاد نمی‌کند.</p>
+            <details><summary>پیش‌نیاز مستقل: لیبلینگ، آموزش و آماده‌سازی مدل تشخیص</summary>
+              <p>این چرخه برای ساخت نسخهٔ قابل استفادهٔ مدل است و برای هر PDF جدید تکرار نمی‌شود.</p>
+              <ol className={styles.flow}>{detectorPreparationStages.map(([agent, name, status]) => <li key={name}><span className={styles.agent} dir="ltr">{agent}</span><strong>{name}</strong><small>{status}</small></li>)}</ol>
+            </details>
+          </>}
           {drawingStages[selected] ? <ol className={styles.flow}>{drawingStages[selected].map(([agent, name, status]) =>
             <li key={name}><span className={styles.agent} dir="ltr">{agent}</span><strong>{name}</strong><small>{status}</small></li>
           )}</ol> : <ol className={styles.flow}>{steps.map(([agent, name], index) => <li key={name} data-evidence={evidence.stage === index}>
@@ -355,6 +368,7 @@ export default function OperationsWorkspace({ token }: { token: string }) {
           {drawingStages[selected] && <section aria-label="اتصال لیبلینگ و PDF to Model" className={styles.next}>
             <strong>اتصال مشترک لیبلینگ و PDF to Model</strong>
             <p>لیبلینگ دستی → تأیید مالک → پذیرش مستقل GPT-7 → دیتاست → آموزش و ارزیابی → نسخهٔ تأییدشدهٔ تشخیص → شواهد تشخیص → بازسازی GPT-6</p>
+            <p>پردازش هر PDF: آماده‌سازی صفحه در GPT-6 → ارسال صفحه و درخواست تشخیص به GPT-7 → تشخیص با مدل تأییدشده → بازگشت شواهد به GPT-6 → بازسازی هندسه.</p>
             <p>{detectionHandoff.status}</p>
             <p>در PDF to Model، دریافت و اعتبارسنجی شواهد پیش از تطبیق و بازسازی هندسه انجام می‌شود. برچسب دستی مستقیماً مدل سه‌بعدی نمی‌سازد؛ آموزش نیز برای هر PDF جدید تکرار نمی‌شود.</p>
             <a href={detectionHandoff.contract}>قرارداد مشترک StructuralDetectionEvidence v0.2</a>
