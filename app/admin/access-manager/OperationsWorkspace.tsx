@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Boxes, GitPullRequest, Layers3, Megaphone, Network } from "lucide-react";
 import GitHubProgress from "./GitHubProgress";
+import GitHubMaintenance from "./GitHubMaintenance";
 import { additionalDevelopmentTools } from "@/lib/command-center/development-tools";
 import BlogReports from "./BlogReports";
 import NewsReports from "./NewsReports";
@@ -17,7 +18,7 @@ type Tool = {
   evidencePath: string | null;
 };
 type Snapshot = { inspectedAt: string; latestAvailableVersion: string; tools: Tool[] };
-type View = "coordination" | "tools" | "marketing";
+type View = "coordination" | "tools" | "marketing" | "github";
 
 const steps = [
   ["GPT-1", "مشخصات مهندسی", "آیین‌نامه، فرضیات و معیار پذیرش"],
@@ -278,6 +279,7 @@ const tabs = [
   { id: "coordination", label: "هماهنگی GPTها", icon: Network },
   { id: "tools", label: "توسعهٔ ابزارها", icon: Boxes },
   { id: "marketing", label: "بازاریابی", icon: Megaphone },
+  { id: "github", label: "وضعیت و پاک‌سازی GitHub", icon: GitPullRequest },
 ] as const;
 
 export default function OperationsWorkspace({ token }: { token: string }) {
@@ -395,24 +397,7 @@ export default function OperationsWorkspace({ token }: { token: string }) {
       </>}
     </div>}
 
-    {view === "marketing" && <div className={styles.panel}>
-      <div className={styles.title}><Megaphone aria-hidden="true" /><h2>گردش‌کار بازاریابی <bdi>GPT-8</bdi></h2></div>
-      <div className={styles.toolPicker} aria-label="انتخاب گردش‌کار بازاریابی">
-        <button type="button" aria-pressed={marketing === "blog"} onClick={() => setMarketing("blog")}>وبلاگ و شبکه‌های اجتماعی</button>
-        <button type="button" aria-pressed={marketing === "news"} onClick={() => setMarketing("news")}>اخبار فناوری</button>
-        <button type="button" aria-pressed={marketing === "video"} onClick={() => setMarketing("video")}>ویدیو و آموزش</button>
-      </div>
-      {marketing === "blog" && <>
-        <ol className={styles.flow}>{["پیش‌نویس · دوشنبه و چهارشنبه ۹ صبح تورنتو", "بازبینی و انتشار دستی توسط مالک", "صف شبکه‌های اجتماعی · سه ساعت پس از انتشار", "Windsor.ai · بررسی نتیجه و لینک هر شبکه"].map(item => <li key={item}>{item}</li>)}</ol>
-        <div dir="ltr" lang="en" className={styles.report}><BlogReports token={token}/></div>
-      </>}
-      {marketing === "news" && <>
-        <ol className={styles.flow}>{["خبر و منبع اولیه", "پیش‌نویس کپشن و طرح تصویر", "بازبینی و دستور انتشار مالک", "ثبت لینک پست و ویدیو"].map(item => <li key={item}>{item}</li>)}</ol>
-        <div dir="ltr" lang="en" className={styles.report}><NewsReports token={token}/></div>
-      </>}
-      {marketing === "video" && <>
-        <ol className={styles.flow}>{["انتخاب موضوع و تهیهٔ سناریو", "تحویل سناریو به Muse / Google Flow", "بازبینی پیش‌نمایش", "ثبت لینک خروجی یا آموزش"].map(item => <li key={item}>{item}</li>)}</ol>
-        <p>وضعیت اتصال: اجرای خودکار Muse و Flow در این محیط تأیید نشده است. لینک‌های ثبت‌شدهٔ ویدیو در بخش اخبار قابل مشاهده‌اند.</p>
+    {view === "github" && <GitHubMaintenance token=…975 tokens truncated…ار قابل مشاهده‌اند.</p>
         <button type="button" onClick={() => setMarketing("news")}>نمایش لینک‌های ویدیو در اخبار</button>
       </>}
       <a href={`${canonical}/knowledge/gpt8/SCHEDULE_AND_APPROVALS.md`}>تقویم و قواعد انتشار <ArrowUpRight size={15} /></a>
