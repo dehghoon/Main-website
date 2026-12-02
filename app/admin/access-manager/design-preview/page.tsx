@@ -9,6 +9,10 @@ const catalog:CatalogPermission[]=[
   {permission:'blog.edit',area:'وبلاگ',label:'ویرایش محتوا',description:'تهیه و ویرایش محتوا؛ انتشار مطابق مجوز جداگانه.'},
   {permission:'timesheet.view_own',area:'ساعت کاری',label:'مشاهدهٔ ساعت کاری',description:'مشاهدهٔ ساعت کاری خود کارمند.'},
   {permission:'engineering_tools_internal',area:'ابزارها',label:'All Engineering Tools',description:'دسترسی داخلی به ابزارهای مهندسی؛ مستقل از مدیریت GitHub.'},
+  {permission:'blog.create',area:'وبلاگ',label:'ایجاد محتوا',description:null},
+  {permission:'blog.publish',area:'وبلاگ',label:'انتشار محتوا',description:null},
+  {permission:'timesheet.submit_own',area:'ساعت کاری',label:'ثبت ساعت کاری',description:null},
+  {permission:'timesheet.review_team',area:'ساعت کاری',label:'بازبینی ساعت کاری تیم',description:null},
   ...['workspace','upload','annotate','submit'].map((key,index)=>({permission:`labeling.${key}`,area:'لیبلینگ',label:['ورود به محیط لیبلینگ','آپلود','ثبت برچسب','ارسال برای بازبینی'][index],description:null})),
 ];
 const initial:AccessRequest[]=[
