@@ -31,23 +31,27 @@ export async function GET(request: NextRequest) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const assets = await db.from("ai_news_social_assets")
-      .select("id,title,subtitle,source_url,created_at,creative_status,image_status,creative_brief")
+      .select("id,title,subtitle,source_url,created_at,creative_status,image_status,creative_brief,image_url,carousel_urls")
       .order("created_at", { ascending: false }).order("id").limit(20);
     if (assets.error) throw assets.error;
     if (!assets.data.length) return NextResponse.json({ reports: [] }, { headers });
 
     const ids = assets.data.map(asset => asset.id);
-    const [publications, website] = await Promise.all([
+    const [publications, website, media, dispatches] = await Promise.all([
       db.from("ai_news_social_publications")
         .select("asset_id,platform,status,caption,external_post_url,published_at")
         .in("asset_id", ids),
       db.from("ai_news_website_feed")
         .select("asset_id,slug,summary,social_links,video_links")
         .in("asset_id", ids),
+      db.from("news_workspace_media").select("*").in("asset_id",ids).order("created_at",{ascending:false}),
+      db.from("news_manual_dispatches").select("*").in("asset_id",ids),
     ]);
-    if (publications.error || website.error) throw new Error("news_outputs_unavailable");
+    if (publications.error || website.error || media.error || dispatches.error) throw new Error("news_outputs_unavailable");
     const reports = assets.data.map(asset => ({
       ...asset,
+      media:media.data?.filter(item=>item.asset_id===asset.id)??[],
+      dispatches:dispatches.data?.filter(item=>item.asset_id===asset.id)??[],
       publications: publications.data.filter(item => item.asset_id === asset.id),
       website: website.data.find(item => item.asset_id === asset.id) ?? null,
     }));

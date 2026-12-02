@@ -1,0 +1,65 @@
+'use client';
+import {useState} from 'react';
+import {captionParts,captionLimit} from '@/lib/news/policy';
+import type {Platform,MediaKind} from '@/lib/news/policy';
+type Media={id:string;kind:MediaKind;slot:number;status:string;public_url:string;github_path:string|null;filename:string};
+type Dispatch={platform:Platform;kind:MediaKind;description:string;hashtags:string;status:string;external_post_id:string|null;external_post_url:string|null;error_message:string|null};
+type Brief={website?:{title?:string;summary?:string;image_alt?:string};slides?:{headline?:string;detail?:string;visual?:string}[];captions?:Partial<Record<Platform,string>>;claim_limitations?:string};
+export type WorkspaceReport={id:string;title:string;subtitle?:string|null;source_url:string;creative_brief:unknown;image_url?:string|null;carousel_urls?:string[];media?:Media[];dispatches?:Dispatch[];publications:{platform:string;status:string;external_post_url:string|null;caption?:string|null}[]};
+function briefValue(value:unknown):Brief{return value&&typeof value==='object'&&!Array.isArray(value)?value as Brief:{};}
+function safeUrl(value:unknown){try{const u=new URL(String(value));return u.protocol==='https:'&&!u.username&&!u.password?u.href:undefined;}catch{return undefined;}}
+function defaultCopy(report:WorkspaceReport,platform:Platform,kind:MediaKind){
+ const brief=briefValue(report.creative_brief),raw=(brief.captions?.[platform]||brief.website?.summary||report.subtitle||report.title).replace(/\\n/g,'\n');
+ const tags=[...new Set(raw.match(/#[\p{L}\p{N}_]+/gu)??['#Linkoteq','#EngineeringTechnology'])].join(' ');
+ let description=raw.replace(/#[\p{L}\p{N}_]+/gu,'').trim();
+ if(kind==='video')description=`${report.title}\n\n${description.replace(/swipe[^.!?]*[.!?]?/gi,'').trim()}\n\nWatch the video and share your perspective.`;
+ if(!description.includes(report.source_url))description+=`\n\nSource: ${report.source_url}`;
+ return {description,hashtags:tags};
+}
+const errors:Record<string,string>={publish_already_claimed:'این ارسال قبلاً آغاز شده است؛ وضعیت را تازه‌سازی کنید.',existing_publication_requires_reconciliation:'برای این خبر قبلاً ارسال ثبت شده؛ ابتدا نتیجهٔ قبلی را بررسی کنید.',github_media_write_denied:'توکن سرور مجوز نوشتن در مخزن Main-website ندارد. فایل بارگذاری شده و ثبت در GitHub را می‌توانید دوباره امتحان کنید.',image_requires_1200_square_or_1600_collage:'اسلاید باید ۱۲۰۰×۱۲۰۰ و تصویر کلاژ ۱۶۰۰×۱۲۰۰ پیکسل باشد.',media_required_upload_and_finalize:'رسانه‌های لازم و کلاژ را ابتدا بارگذاری و در GitHub ثبت کنید.',description_length_invalid:'توضیح حداقل ۴۰ نویسه باشد و از محدودیت شبکه بیشتر نشود.',publish_provider_not_configured:'اتصال انتشار روی سرور پیکربندی نشده است.'};
+export default function NewsWorkspace({report,token,onRefresh}:{report:WorkspaceReport;token:string;onRefresh:()=>void}){
+ const brief=briefValue(report.creative_brief),[platform,setPlatform]=useState<Platform>('instagram'),[kind,setKind]=useState<MediaKind>('image');
+ const initial=(p:Platform,k:MediaKind)=>report.dispatches?.find(d=>d.platform===p&&d.kind===k)||defaultCopy(report,p,k);
+ const [copy,setCopy]=useState<Record<string,{description:string;hashtags:string}>>({}),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[approved,setApproved]=useState(false),[postUrl,setPostUrl]=useState('');
+ const key=platform+kind,draft=copy[key]||initial(platform,kind),job=report.dispatches?.find(d=>d.platform===platform&&d.kind===kind),locked=!!job&&job.status!=='draft',legacy=kind==='image'&&report.publications.some(p=>p.platform===platform&&['published','processing'].includes(p.status));
+ const latest=(k:MediaKind,slot:number)=>report.media?.find(m=>m.kind===k&&m.slot===slot&&m.status==='ready');
+ const imageUrls=[0,1,2,3,4,5].map((slot)=>latest('image',slot)?.public_url||(slot===5?report.image_url:report.carousel_urls?.[slot]));
+ async function api(path:string,body:unknown){const r=await fetch('/api/admin/access-manager/news/'+path,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw Error(data.error||'request_failed');return data;}
+ async function run(action:()=>Promise<void>){setBusy(true);setMessage('');try{await action();}catch(e){const code=e instanceof Error?e.message:'request_failed';setMessage(errors[code]||`عملیات انجام نشد: ${code}`);}finally{setBusy(false);}}
+ async function upload(file:File,k:MediaKind,slot:number){await run(async()=>{setMessage('در حال بارگذاری رسانه…');const init=await api('media',{action:'prepare',assetId:report.id,filename:file.name,type:file.type,size:file.size,kind:k,slot});const response=await fetch(init.uploadUrl,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});if(!response.ok)throw Error('upload_failed');setMessage('در حال بررسی فایل و ثبت در GitHub…');await api('media',{action:'finalize',assetId:report.id,mediaId:init.mediaId});setMessage('رسانه در GitHub ثبت شد.');onRefresh();});}
+ async function send(action:string){await run(async()=>{const result=await api('workspace',{action,assetId:report.id,platform,kind,...draft,approved,url:postUrl});setMessage(action==='save'?'پیش‌نویس ذخیره شد.':action==='verify'?'لینک انتشار ثبت و کارت خبر به‌روز شد.':result.status==='submitted'?'ارسال ثبت شد؛ نتیجه را در شبکه بررسی و لینک پست را ثبت کنید.':'نتیجهٔ ارسال نامشخص است؛ پیش از هر اقدامی شبکه را بررسی کنید.');setApproved(false);onRefresh();});}
+ return <details style={{marginTop:16}}><summary style={{fontWeight:700,cursor:'pointer'}}>پیش‌نمایش پیش‌نویس، رسانه‌ها و انتشار</summary>
+ <div dir="rtl" style={{fontSize:14,lineHeight:1.8,paddingTop:16}}>
+ <section aria-label="پیش‌نمایش خبر" style={{background:'#f5faf8',padding:16,borderRadius:12}}>
+ <h4 dir="auto">{brief.website?.title||report.title}</h4><p dir="auto" style={{whiteSpace:'pre-wrap'}}>{brief.website?.summary||report.subtitle}</p>
+ {brief.claim_limitations&&<p dir="auto">{brief.claim_limitations}</p>}
+ <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12}}>{[0,1,2,3,4,5].map(slot=><figure key={slot} style={{margin:0,border:'1px solid #dbe5ed',padding:12,borderRadius:8}}>
+ {safeUrl(imageUrls[slot])?<img src={safeUrl(imageUrls[slot])} alt={slot===5?'کلاژ خبر':brief.slides?.[slot]?.headline||`اسلاید ${slot+1}`} style={{width:'100%',height:'auto',borderRadius:6}}/>:<div style={{padding:24,background:'#e4efeb',textAlign:'center'}}>رسانه هنوز بارگذاری نشده</div>}
+ <figcaption>{slot===5?'۶. کلاژ نهایی':`${slot+1}. ${brief.slides?.[slot]?.headline||'اسلاید'}`}</figcaption>
+ {slot<5&&<><p dir="auto">{brief.slides?.[slot]?.detail}</p>{brief.slides?.[slot]?.visual&&<details><summary>طرح تصویر</summary><p dir="auto">{brief.slides[slot].visual}</p></details>}</>}
+ <label style={{display:'block',marginTop:8}}>{slot===5?'JPEG · 1600×1200':'JPEG · 1200×1200'}<input aria-label={`بارگذاری تصویر ${slot+1}`} type="file" accept="image/jpeg" disabled={busy} style={{maxWidth:'100%'}} onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f,'image',slot);e.target.value='';}}/></label>
+ {latest('image',slot)?.github_path&&<a href={`https://github.com/dehghoon/Main-website/blob/main/${latest('image',slot)?.github_path}`} target="_blank" rel="noreferrer">ثبت‌شده در GitHub</a>}
+ </figure>)}</div>
+ <p>۵ اسلاید برای Instagram و تصویر ششم برای Facebook و LinkedIn. هر عکس حداکثر ۸ مگابایت.</p>
+ <h4>ویدیو</h4>{safeUrl(latest('video',0)?.public_url)&&<video controls preload="metadata" src={safeUrl(latest('video',0)?.public_url)} style={{width:'100%',maxHeight:400}}/>}
+ <label>MP4 · حداکثر ۸۰ مگابایت<input type="file" accept="video/mp4" aria-label="بارگذاری ویدیو" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f,'video',0);e.target.value='';}}/></label>
+ {latest('video',0)?.github_path&&<p><a href={`https://github.com/dehghoon/Main-website/blob/main/${latest('video',0)?.github_path}`} target="_blank" rel="noreferrer">ویدیو در GitHub</a></p>}
+ {report.media?.filter(m=>m.status==='uploading').map(m=><p key={m.id}>{m.filename} · ثبت در GitHub تکمیل نشده <button type="button" disabled={busy} onClick={()=>void run(async()=>{await api('media',{action:'finalize',assetId:report.id,mediaId:m.id});setMessage('ثبت در GitHub تکمیل شد.');onRefresh();})}>تکمیل ثبت</button></p>)}
+ </section>
+ <section aria-label="انتشار جداگانه شبکه‌ها" style={{paddingTop:20}}><h4>توضیح، هشتگ و انتشار هر شبکه</h4>
+ <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{(['instagram','facebook','linkedin'] as Platform[]).map(p=><button key={p} type="button" aria-pressed={platform===p} disabled={busy} onClick={()=>{setPlatform(p);setApproved(false);setPostUrl('');}}>{p}</button>)}</div>
+ <div style={{display:'flex',gap:8,marginTop:8}}>{(['image','video'] as MediaKind[]).map(k=><button type="button" key={k} aria-pressed={kind===k} disabled={busy} onClick={()=>{setKind(k);setApproved(false);setPostUrl('');}}>{k==='image'?'پست عکس':'پست ویدیو'}</button>)}</div>
+ <p>متن پیشنهادی از پیش‌نویس همین خبر تهیه شده؛ پیش از انتشار آن را بررسی و ویرایش کنید.</p>
+ <label style={{display:'block'}}>توضیح<textarea dir="auto" rows={8} value={draft.description} disabled={busy||locked||legacy} onChange={e=>setCopy({...copy,[key]:{...draft,description:e.target.value}})} style={{width:'100%',boxSizing:'border-box',fontSize:14}}/></label>
+ <label style={{display:'block'}}>هشتگ‌ها<textarea dir="auto" rows={2} value={draft.hashtags} disabled={busy||locked||legacy} onChange={e=>setCopy({...copy,[key]:{...draft,hashtags:e.target.value}})} style={{width:'100%',boxSizing:'border-box',fontSize:14}}/></label>
+ <details open><summary>پیش‌نمایش پست {platform}</summary><p dir="auto" style={{whiteSpace:'pre-wrap'}}>{captionParts(draft.description,draft.hashtags)}</p></details>
+ <p>{captionParts(draft.description,draft.hashtags).length} / {captionLimit(platform)} · وضعیت: {job?.status||'پیش‌نویس'}</p>
+ {legacy&&<p>انتشار قبلی این خبر در همین شبکه ثبت شده؛ ارسال دوباره مسدود است.</p>}
+ {!locked&&!legacy&&<><button type="button" disabled={busy} onClick={()=>void send('save')}>ذخیرهٔ پیش‌نویس</button><label style={{display:'block',margin:'12px 0'}}><input type="checkbox" checked={approved} disabled={busy} onChange={e=>setApproved(e.target.checked)}/> متن، رسانه و انتشار واقعی این خبر در {platform} را تأیید می‌کنم.</label><button type="button" disabled={busy||!approved} onClick={()=>void send('publish')}>انتشار {kind==='image'?'عکس':'ویدیو'} در {platform}</button></>}
+ {job?.error_message&&<p dir="auto">{job.error_message}</p>}
+ {job&&['submitted','unknown','published'].includes(job.status)&&<div><p>برای جلوگیری از ارسال تکراری، پست موجود را در حساب شبکه بررسی کنید و لینک همان پست را ثبت کنید.</p>{job.external_post_id&&<p dir="ltr">Post ID: {job.external_post_id}</p>}{safeUrl(job.external_post_url)&&<p><a href={safeUrl(job.external_post_url)}>مشاهدهٔ پست ثبت‌شده</a></p>}<input type="url" dir="ltr" aria-label="لینک پست منتشرشده" value={postUrl} onChange={e=>setPostUrl(e.target.value)} placeholder="https://…" style={{width:'100%',boxSizing:'border-box'}}/><button type="button" disabled={busy||!postUrl} onClick={()=>void send('verify')}>ثبت لینک پست و به‌روزرسانی خبر</button></div>}
+ <p>YouTube: انتشار تا تأیید هویت کانال متصل فعال نیست.</p>
+ </section>
+ {message&&<p role="status" style={{padding:12,background:'#eef6f3'}}>{message}</p>}
+ </div></details>;
+}
