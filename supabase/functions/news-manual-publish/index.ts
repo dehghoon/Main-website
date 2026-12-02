@@ -1,17 +1,13 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.57.4';
-const root=Deno.env.get('SUPABASE_URL')!,key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,windsor=Deno.env.get('WINDSOR_API_KEY');
+import {configuration,missing,DirectPublisher,DirectError,sourceUrl} from './direct.ts';
+import type {Network,Job,State} from './direct.ts';
+const root=Deno.env.get('SUPABASE_URL')!,key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const db=createClient(root,key,{auth:{persistSession:false}});
-const configs={facebook:{connector:'facebook_organic',account:'1469341496252250'},instagram:{connector:'instagram',account:'17841466780429234'},linkedin:{connector:'linkedin_organic',account:'10945024'}};
+const config=configuration(n=>Deno.env.get(n)),publisher=new DirectPublisher(config);
+const networks:Network[]=['instagram','facebook','linkedin'];
 const reply=(body:unknown,status=200)=>Response.json(body,{status});
-function resultId(v:unknown,p:string,depth=0):string{
- if(depth>7||v==null)return '';
- if(typeof v==='string'){try{return resultId(JSON.parse(v),p,depth+1);}catch{return /^(urn:li:(share|ugcPost):\d+|\d{8,}_\d{8,})$/.test(v)?v:'';}}
- if(Array.isArray(v)){for(const x of v){const id=resultId(x,p,depth+1);if(id)return id;}return '';}
- if(typeof v!=='object')return '';const o=v as Record<string,unknown>;if(o.error||o.errors||o.success===false)return '';
- for(const name of ['post_id','postId','media_id','id','urn']){const value=String(o[name]??'');if(p==='linkedin'&&/^urn:li:(share|ugcPost):\d+$/.test(value))return value;if(p==='facebook'&&/^\d{8,}(_\d{8,})?$/.test(value))return value;if(p==='instagram'&&/^\d{12,}$/.test(value))return value;}
- for(const n of ['data','result','response','post','output']){const id=resultId(o[n],p,depth+1);if(id)return id;}return '';
-}
+const safeError=(e:unknown)=>e instanceof DirectError?e.code:'publish_connection_failed';
 Deno.serve(async req=>{
  if(req.method!=='POST')return reply({error:'POST_only'},405);
  // A rotated, still-valid service JWT may differ from the runtime's default key.
@@ -26,41 +22,76 @@ Deno.serve(async req=>{
    if(!verified.ok)return reply({error:'forbidden'},403);
   }catch{return reply({error:'forbidden'},403);}
  }
- if(!windsor)return reply({error:'publish_provider_not_configured'},503);
- const b=await req.json().catch(()=>({}));if(b.health===true)return reply({ready:true,platforms:Object.keys(configs)});
- const {data:job}=await db.from('news_manual_dispatches').select('*').eq('id',b.id).maybeSingle();
- if(!job||job.status!=='draft')return reply({error:'publish_already_claimed'},409);
- const cfg=configs[job.platform as keyof typeof configs];if(!cfg)return reply({error:'publish_platform_unavailable'},400);
- const {data:media}=await db.from('news_workspace_media').select('*').eq('asset_id',job.asset_id).eq('status','ready').order('created_at',{ascending:false});
- const newest=(kind:string,slot:number)=>media?.find(m=>m.kind===kind&&m.slot===slot)?.public_url;
- const urls=job.kind==='video'?[newest('video',0)]:job.platform==='instagram'?[0,1,2,3,4].map(s=>newest('image',s)):[newest('image',5)];
- if(urls.some(u=>typeof u!=='string'||!u.startsWith(root+'/storage/v1/object/public/blog-media/news-command-center/'+job.asset_id+'/'))||!newest('image',5))return reply({error:'media_required_upload_and_finalize'},400);
- const caption=[job.description,job.hashtags].filter(Boolean).join('\n\n');
- if(job.description.trim().length<40||caption.length>({instagram:2200,linkedin:3000,facebook:63206}[job.platform as keyof typeof configs]))return reply({error:'description_length_invalid'},400);
- if(job.kind==='image'){
-  // Cancel the legacy pending job before claiming this owner-directed dispatch.
-  const {error}=await db.from('ai_news_social_publications').update({status:'blocked',error_message:'Handled by owner-directed workspace'}).eq('asset_id',job.asset_id).eq('platform',job.platform).in('status',['pending','failed','blocked']);
-  if(error)return reply({error:'publish_legacy_queue_unavailable'},503);
-  const {data:old}=await db.from('ai_news_social_publications').select('status').eq('asset_id',job.asset_id).eq('platform',job.platform).maybeSingle();
-  if(old&&['processing','published'].includes(old.status))return reply({error:'existing_publication_requires_reconciliation'},409);
+
+ const b=await req.json().catch(()=>({}));
+ if(b.health===true){
+  const connections=Object.fromEntries(await Promise.all(networks.map(async p=>[p,b.verify===true?await publisher.verify(p):{configured:missing(config,p).length===0,verified:false,missing:missing(config,p)}])));
+  return reply({provider:'direct',connections});
  }
- const {data:claimed,error}=await db.from('news_manual_dispatches').update({status:'processing',media_urls:urls,approved_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',job.id).eq('status','draft').eq('updated_at',job.updated_at).select('id').maybeSingle();
- if(error||!claimed)return reply({error:'publish_already_claimed'},409);
- let action:string,params:Record<string,unknown>;
- if(job.kind==='video'){action='create_video_post';params=job.platform==='instagram'?{video_url:urls[0],caption}:job.platform==='linkedin'?{video_url:urls[0],commentary:caption}:{video_url:urls[0],description:caption};}
- else if(job.platform==='instagram'){action='create_carousel_post';params={image_urls:urls,caption};}
- else{action=job.platform==='facebook'?'create_photo_post':'create_image_post';params=job.platform==='facebook'?{image_url:urls[0],caption}:{image_url:urls[0],commentary:caption};}
+ if(typeof b.id!=='string'||!/^[0-9a-f-]{36}$/i.test(b.id))return reply({error:'invalid_dispatch'},400);
+ const {data:job,error:lookup}=await db.from('news_manual_dispatches').select('*').eq('id',b.id).maybeSingle();
+ if(lookup)return reply({error:'publish_database_unavailable'},503);
+ if(!job)return reply({error:'invalid_dispatch'},404);
+ if(!networks.includes(job.platform)||!['image','video'].includes(job.kind))return reply({error:'publish_platform_unavailable'},400);
+ const platform=job.platform as Network;
+ if(missing(config,platform).length)return reply({error:'publish_provider_not_configured',platform,provider:'direct'},503);
+ // Reconciliation never creates another social post. Resume only a prepared media container.
+ if(b.reconcile===true&&['submitted','published','unknown'].includes(job.status)&&job.external_post_id){
+  const url=await publisher.permalink(job as Job,job.external_post_id);
+  const {error}=await db.rpc('news_confirm_publication',{dispatch_id:job.id,post_url:url});
+  return reply({status:url&&!error?'published':job.status,external_post_id:job.external_post_id,external_post_url:url,website:error?'reconciliation_required':'updated'});
+ }
+ const resume=b.reconcile===true&&job.status==='processing'&&job.provider_state?.phase==='waiting-media';
+ if(!resume&&job.status!=='draft')return reply({error:'publish_already_claimed'},409);
+ const {data:media,error:mediaError}=await db.from('news_workspace_media').select('*').eq('asset_id',job.asset_id).eq('status','ready').order('created_at',{ascending:false});
+ if(mediaError)return reply({error:'media_unavailable'},503);
+ const newest=(kind:string,slot:number)=>media?.find(m=>m.kind===kind&&m.slot===slot)?.public_url;
+ const urls:string[]=resume?job.media_urls:job.kind==='video'?[newest('video',0)]:platform==='instagram'?[0,1,2,3,4].map(s=>newest('image',s)):[newest('image',5)];
  try{
- const endpoint=new URL(`https://connectors.windsor.ai/${cfg.connector}/actions`);endpoint.searchParams.set('api_key',windsor);
- const response=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:cfg.account,action,params}),signal:AbortSignal.timeout(180000)});
- const payload=await response.json().catch(()=>null),id=response.ok?resultId(payload,job.platform):'';
- const status=id?'submitted':'unknown';
- const {error:saved}=await db.from('news_manual_dispatches').update({status,external_post_id:id||null,error_message:id?null:'Provider result uncertain. Check the network before any further action.',updated_at:new Date().toISOString()}).eq('id',job.id).eq('status','processing');
- if(saved)return reply({error:'publish_result_save_uncertain'},503);
- const card=id?await db.rpc('news_confirm_publication',{dispatch_id:job.id,post_url:null}):null;
- return reply({status,external_post_id:id||null,website:card?.error?'reconciliation_required':id?'updated':'unchanged'});
- }catch{
- await db.from('news_manual_dispatches').update({status:'unknown',error_message:'Connection ended. Reconcile the existing post; do not resend.',updated_at:new Date().toISOString()}).eq('id',job.id).eq('status','processing');
- return reply({status:'unknown'});
+  if(!Array.isArray(urls)||urls.length!==(job.kind==='image'&&platform==='instagram'?5:1)||urls.some(u=>typeof u!=='string')||!newest('image',5))throw new DirectError('media_required_upload_and_finalize');
+  for(const url of urls)sourceUrl(url,config,job.asset_id);
+  sourceUrl(newest('image',5),config,job.asset_id);
+  const caption=[job.description,job.hashtags].filter(Boolean).join('\n\n');
+  if(typeof job.description!=='string'||job.description.trim().length<40||caption.length>({instagram:2200,linkedin:3000,facebook:63206}[platform]))throw new DirectError('description_length_invalid');
+  if(!resume){
+   // Validate the actual first-party bytes, not a file suffix or a successful HEAD.
+   for(const url of [...new Set([...urls,newest('image',5)])])await publisher.bytes(url,urls.includes(url)?job.kind:'image');
+   if(job.kind==='image'){
+    const {error}=await db.from('ai_news_social_publications').update({status:'blocked',error_message:'Handled by owner-directed direct API workspace'}).eq('asset_id',job.asset_id).eq('platform',platform).in('status',['pending','failed','blocked']);
+    if(error)return reply({error:'publish_legacy_queue_unavailable'},503);
+    const {data:old,error:oldError}=await db.from('ai_news_social_publications').select('status').eq('asset_id',job.asset_id).eq('platform',platform).maybeSingle();
+    if(oldError)return reply({error:'publish_legacy_queue_unavailable'},503);
+    if(old&&['processing','published'].includes(old.status))return reply({error:'existing_publication_requires_reconciliation'},409);
+   }
+  }
+ }catch(e){return reply({error:safeError(e)},400);}
+ const claimState=resume?{...job.provider_state,phase:'checking'}:{phase:'preparing'};
+ let claim=db.from('news_manual_dispatches').update({status:'processing',media_urls:urls,provider_state:claimState,approved_at:job.approved_at||new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',job.id).eq('status',resume?'processing':'draft').eq('updated_at',job.updated_at);
+ if(resume)claim=claim.eq('provider_state->>phase','waiting-media');
+ const {data:claimed,error}=await claim.select('id').maybeSingle();
+ if(error||!claimed)return reply({error:'publish_already_claimed'},409);
+ async function persist(state:State){
+  const {error}=await db.from('news_manual_dispatches').update({provider_state:state,updated_at:new Date().toISOString()}).eq('id',job.id).eq('status','processing');
+  if(error)throw new DirectError('publish_state_save_failed');
+ }
+ let externalId:string|null=null;
+ try{
+  const state:State=resume?job.provider_state:await publisher.prepare(job as Job,urls,persist);
+  // Media processing can exceed an HTTP request. Save the exact container and resume from the UI.
+  if(!await publisher.ready(job as Job,state)){
+   await persist({...state,phase:'waiting-media'});
+   return reply({status:'processing',provider:'direct',resume_available:true});
+  }
+  await persist({...state,phase:'publishing'});
+  externalId=await publisher.publish(job as Job,urls,state);
+  const {error:saved}=await db.from('news_manual_dispatches').update({status:'submitted',provider_state:{...state,phase:'sent',external_id:externalId},external_post_id:externalId,error_message:null,updated_at:new Date().toISOString()}).eq('id',job.id).eq('status','processing');
+  if(saved)throw new DirectError('publish_result_save_uncertain');
+  const url=await publisher.permalink(job as Job,externalId);
+  const card=await db.rpc('news_confirm_publication',{dispatch_id:job.id,post_url:url});
+  return reply({status:url&&!card.error?'published':'submitted',provider:'direct',external_post_id:externalId,external_post_url:url,website:card.error?'reconciliation_required':'updated'});
+ }catch(e){
+  // No blind retries after an outgoing request: final creation may already have succeeded.
+  await db.from('news_manual_dispatches').update({status:'unknown',...(externalId?{external_post_id:externalId}:{}),error_message:safeError(e)+': Reconcile the existing post; do not resend.',updated_at:new Date().toISOString()}).eq('id',job.id).eq('status','processing');
+  return reply({status:externalId?'submitted':'unknown',external_post_id:externalId,error:safeError(e)});
  }
 });

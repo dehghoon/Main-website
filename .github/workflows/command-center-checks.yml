@@ -5,6 +5,9 @@ on:
       - 'app/admin/access-manager/**'
       - 'app/api/admin/access-manager/**'
       - 'lib/command-center/**'
+      - 'lib/news/**'
+      - 'supabase/functions/news-manual-publish/**'
+      - 'supabase/migrations/*news_direct*'
       - 'lib/header-account.ts'
       - 'public/design-system/linkoteq-header-v1.js'
       - 'contracts/command-center/**'
@@ -27,5 +30,6 @@ jobs:
       - run: npm ci
       - run: npm run test:command-center
       - run: npm run typecheck
+      - run: npx tsc --strict --noEmit --skipLibCheck --target es2022 --module esnext --moduleResolution bundler --lib dom,esnext supabase/functions/news-manual-publish/direct.ts
       - run: npm run test:marketing-seo
       - run: npm run build

@@ -1,12 +1,12 @@
 'use client';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {newsImagesFromZip} from '@/lib/news/zip';
 import {captionParts,captionLimit} from '@/lib/news/policy';
 import {newsDestinations} from '@/lib/news/batch';
 import type {BatchResult} from '@/lib/news/batch';
 import type {Platform,MediaKind} from '@/lib/news/policy';
 type Media={id:string;kind:MediaKind;slot:number;status:string;public_url:string;github_path:string|null;filename:string};
-type Dispatch={platform:Platform;kind:MediaKind;description:string;hashtags:string;status:string;external_post_id:string|null;external_post_url:string|null;error_message:string|null};
+type Dispatch={platform:Platform;kind:MediaKind;description:string;hashtags:string;status:string;external_post_id:string|null;external_post_url:string|null;error_message:string|null;provider_state?:{phase?:string}};
 type Brief={website?:{title?:string;summary?:string;image_alt?:string};slides?:{headline?:string;detail?:string;visual?:string}[];captions?:Partial<Record<Platform,string>>;claim_limitations?:string};
 export type WorkspaceReport={id:string;title:string;subtitle?:string|null;source_url:string;creative_brief:unknown;image_url?:string|null;carousel_urls?:string[];media?:Media[];dispatches?:Dispatch[];publications:{platform:string;status:string;external_post_url:string|null;caption?:string|null}[]};
 function briefValue(value:unknown):Brief{return value&&typeof value==='object'&&!Array.isArray(value)?value as Brief:{};}
@@ -20,15 +20,29 @@ function defaultCopy(report:WorkspaceReport,platform:Platform,kind:MediaKind){
  return {description,hashtags:tags};
 }
 const errors:Record<string,string>={invalid_news_zip:'فایل ZIP معتبر نیست یا از ۶۰ مگابایت بیشتر است.',zip_requires_six_jpegs:'فایل ZIP باید دقیقاً پنج اسلاید JPEG و یک کلاژ JPEG داشته باشد؛ فایل‌های اضافی را حذف کنید.',zip_invalid_jpeg:'حداقل یکی از فایل‌های داخل ZIP تصویر JPEG معتبر نیست.',zip_image_dimensions_invalid:'پنج تصویر باید ۱۲۰۰×۱۲۰۰ و کلاژ باید ۱۶۰۰×۱۲۰۰ پیکسل باشد.',publish_already_claimed:'این ارسال قبلاً آغاز شده است؛ وضعیت را تازه‌سازی کنید.',existing_publication_requires_reconciliation:'برای این خبر قبلاً ارسال ثبت شده؛ ابتدا نتیجهٔ قبلی را بررسی کنید.',github_media_write_denied:'توکن سرور مجوز نوشتن در مخزن Main-website ندارد. فایل بارگذاری شده و ثبت در GitHub را می‌توانید دوباره امتحان کنید.',image_requires_1200_square_or_1600_collage:'اسلاید باید ۱۲۰۰×۱۲۰۰ و تصویر کلاژ ۱۶۰۰×۱۲۰۰ پیکسل باشد.',media_required_upload_and_finalize:'رسانه‌های لازم و کلاژ را ابتدا بارگذاری کنید.',description_length_invalid:'توضیح حداقل ۴۰ نویسه باشد و از محدودیت شبکه بیشتر نشود.',publish_provider_not_configured:'اتصال انتشار روی سرور پیکربندی نشده است.'};
+Object.assign(errors,{publish_permission_denied:'مجوز انتشار مستقیم این حساب کافی نیست یا اعتبار اتصال تمام شده است.',publish_connection_check_failed:'بررسی اتصال سرور انجام نشد؛ تنظیمات انتشار مستقیم را بررسی کنید.',publish_provider_rejected:'شبکه درخواست را نپذیرفت؛ نتیجهٔ قبلی را پیش از هر ارسال بررسی کنید.',publish_media_processing_failed:'پردازش رسانه در شبکه ناموفق بود؛ نیازمند بررسی است.'});
 export default function NewsWorkspace({report,token,onRefresh}:{report:WorkspaceReport;token:string;onRefresh:()=>void}){
  const brief=briefValue(report.creative_brief),[platform,setPlatform]=useState<Platform>('instagram'),[kind,setKind]=useState<MediaKind>('image');
  const initial=(p:Platform,k:MediaKind)=>report.dispatches?.find(d=>d.platform===p&&d.kind===k)||defaultCopy(report,p,k);
  const [copy,setCopy]=useState<Record<string,{description:string;hashtags:string}>>({}),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[approved,setApproved]=useState(false),[postUrl,setPostUrl]=useState('');
  const [batchResults,setBatchResults]=useState<BatchResult[]>([]);
+ const [connections,setConnections]=useState<Record<string,{configured:boolean;verified:boolean}>|null>(null);
  const key=platform+kind,draft=copy[key]||initial(platform,kind),job=report.dispatches?.find(d=>d.platform===platform&&d.kind===kind),locked=!!job&&job.status!=='draft',legacy=kind==='image'&&report.publications.some(p=>p.platform===platform&&['published','processing'].includes(p.status));
  const latest=(k:MediaKind,slot:number)=>report.media?.find(m=>m.kind===k&&m.slot===slot&&m.status==='ready');
  const imageUrls=[0,1,2,3,4,5].map((slot)=>latest('image',slot)?.public_url||(slot===5?report.image_url:report.carousel_urls?.[slot]));
  async function api(path:string,body:unknown){const r=await fetch('/api/admin/access-manager/news/'+path,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw Error(data.error||'request_failed');return data;}
+ // Continue only previously owner-approved containers. Never retry a final creation with an uncertain result.
+ const pending=report.dispatches?.filter(d=>d.status==='processing'&&d.provider_state?.phase==='waiting-media')??[];
+ const pendingKey=pending.map(d=>d.platform+':'+d.kind).join(',');
+ useEffect(()=>{
+  if(!pendingKey||busy)return;
+  let cancelled=false;
+  const timer=setTimeout(()=>void (async()=>{
+   for(const item of pending){if(cancelled)break;try{await api('workspace',{action:'reconcile',assetId:report.id,platform:item.platform,kind:item.kind});}catch{/* The persisted job stays available for owner reconciliation. */}}
+   if(!cancelled)onRefresh();
+  })(),10000);
+  return ()=>{cancelled=true;clearTimeout(timer);};
+ },[pendingKey,report,busy,token]);
  async function run(action:()=>Promise<void>){setBusy(true);setMessage('');try{await action();}catch(e){const code=e instanceof Error?e.message:'request_failed';setMessage(errors[code]||`عملیات انجام نشد: ${code}`);onRefresh();}finally{setBusy(false);}}
  async function upload(file:File,k:MediaKind,slot:number){await run(async()=>{setMessage('در حال بارگذاری رسانه…');const init=await api('media',{action:'prepare',assetId:report.id,filename:file.name,type:file.type,size:file.size,kind:k,slot});const response=await fetch(init.uploadUrl,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});if(!response.ok)throw Error('upload_failed');setMessage('در حال بررسی فایل و ثبت در GitHub…');await api('media',{action:'finalize',assetId:report.id,mediaId:init.mediaId});setMessage('رسانه در GitHub ثبت شد.');onRefresh();});}
  async function uploadZip(file:File){await run(async()=>{
@@ -56,6 +70,12 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  const statusLabels:Record<string,string>={submitted:'ارسال ثبت شد؛ لینک پست را بررسی کنید',published:'منتشرشده',processing:'در حال ارسال؛ دوباره ارسال نمی‌شود',unknown:'نتیجه نامشخص؛ ابتدا پست موجود را بررسی کنید',existing_published:'قبلاً منتشرشده؛ دوباره ارسال نشد',existing_processing:'ارسال قبلی در جریان است',blocked:'ارسال انجام نشد',draft_save_failed:'ذخیرهٔ پیش‌نویس ناموفق',changed_refresh_required:'وضعیت تغییر کرده؛ تازه‌سازی کنید'};
  return <details style={{marginTop:16}}><summary style={{fontWeight:700,cursor:'pointer'}}>پیش‌نمایش پیش‌نویس، رسانه‌ها و انتشار</summary>
  <div dir="rtl" style={{fontSize:14,lineHeight:1.8,paddingTop:16}}>
+ <section aria-label="اتصال مستقیم شبکه‌ها" style={{padding:12,background:'#eef6f3',borderRadius:8,marginBottom:16}}>
+ <strong>انتشار مستقیم؛ بدون وینزور</strong>
+ <p>انتشار عکس و ویدیو از API خود شبکه‌ها انجام می‌شود. هر حساب باید یک‌بار مجوز انتشار مستقیم بدهد.</p>
+ <button type="button" disabled={busy} onClick={()=>void run(async()=>{const result=await api('workspace',{action:'provider-status'});setConnections(result.connections);})}>بررسی اتصال حساب‌ها</button>
+ {connections&&<ul>{newsDestinations.map(p=><li key={p}>{p}: {connections[p]?.verified?'هویت حساب بررسی شد؛ مجوز انتشار هنگام ارسال کنترل می‌شود':connections[p]?.configured?'تنظیمات موجود است؛ اعتبار یا مجوز حساب نیازمند بررسی است':'حساب انتشار مستقیم هنوز متصل نشده است'}</li>)}</ul>}
+ </section>
  <section aria-label="پیش‌نمایش خبر" style={{background:'#f5faf8',padding:16,borderRadius:12}}>
  <h4 dir="auto">{brief.website?.title||report.title}</h4><p dir="auto" style={{whiteSpace:'pre-wrap'}}>{brief.website?.summary||report.subtitle}</p>
  {brief.claim_limitations&&<p dir="auto">{brief.claim_limitations}</p>}
@@ -89,6 +109,7 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  <label style={{display:'block',margin:'12px 0'}}><input type="checkbox" checked={approved} disabled={busy} onChange={e=>setApproved(e.target.checked)}/> متن و رسانهٔ خبر را برای انتشار در هر سه شبکه تأیید می‌کنم.</label>
  <div style={{display:'flex',gap:12,flexWrap:'wrap'}}><button type="button" disabled={busy||!approved} onClick={()=>void publishAll('image')}>انتشار عکس در هر سه شبکه</button><button type="button" disabled={busy||!approved} onClick={()=>void publishAll('video')}>انتشار ویدیو در هر سه شبکه</button></div>
  <p>هر دکمه با متن و هشتگ مخصوص هر شبکه ارسال می‌کند. ارسال‌های ثبت‌شده یا نامشخص دوباره ارسال نمی‌شوند.</p>
+ {report.dispatches?.filter(d=>['processing','submitted','unknown'].includes(d.status)).map(d=><p key={d.platform+d.kind}>{d.platform} · {d.kind==='image'?'عکس':'ویدیو'} · {d.status==='processing'?'در حال آماده‌سازی؛ ادامهٔ پردازش به‌صورت خودکار بررسی می‌شود':d.status==='submitted'?'ارسال ثبت شده؛ لینک در حال بررسی است':'نتیجه نامشخص؛ ارسال دوباره مسدود است'} <button type="button" disabled={busy} onClick={()=>void run(async()=>{const result=await api('workspace',{action:'reconcile',assetId:report.id,platform:d.platform,kind:d.kind});setMessage(result.status==='published'?'انتشار تأیید شد و لینک خبر به‌روز شد.':result.status==='processing'?'رسانه هنوز در شبکه در حال پردازش است.':'وضعیت بررسی شد؛ اگر لینک تأیید نشد، همان پست موجود را در شبکه بررسی کنید.');onRefresh();})}>بررسی نتیجهٔ همین ارسال</button></p>)}
  {batchResults.length>0&&<ul aria-label="نتیجهٔ انتشار در سه شبکه">{batchResults.map(r=><li key={r.platform}>{r.platform}: {statusLabels[r.status]||r.status}{r.error&&<> · {errors[r.error]||r.error}</>}</li>)}</ul>}
 
  {job?.error_message&&<p dir="auto">{job.error_message}</p>}

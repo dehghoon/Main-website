@@ -1,7 +1,7 @@
 {
   "contract_id": "linkoteq-ai-news-social-automation",
-  "version": "1.4.2",
-  "updated": "2026-11-27",
+  "version": "1.5.0",
+  "updated": "2026-12-02",
   "independent_from": "contracts/marketing/blog-automation-v1.json",
   "purpose": "Independent AI news for official Linkoteq social channels and the News & Updates website feed, separate from the blog workflow",
   "source_policy": {
@@ -21,7 +21,7 @@
         "Research timely AI news across AEC; check duplicate slugs and existing publications",
         "Create evidence-backed platform-specific English copy and an original 5-slide creative_brief in ai_news_social_assets",
         "Prepare draft content and assets privately. Do not publish a website card, create a publication queue, or initiate a social write during the scheduled draft run",
-        "When the owner explicitly approves publication of a specific story, use website_syndication for the website and the existing owner-directed Windsor workflow for authorized social channels",
+        "When the owner explicitly approves publication of a specific story, use website_syndication for the website and the owner-only Command Center native API workflow for authorized social channels",
         "Draft five scene descriptions specific to the reported event using creative_brief_policy. Image production remains manual and keeps the existing editorial quality standards",
         "Read back authorized writes. Report website and each social platform independently and never infer publication from pending records",
         "For every owner-approved story, collect and reconcile original Instagram carousel, Facebook collage, LinkedIn image post and all available YouTube Shorts, Instagram Reel, Facebook Reel and LinkedIn video permalinks; write social_links and video_links separately without replacing any existing verified links. Missing video links remain pending and are added after owner provides them.",
@@ -36,7 +36,7 @@
     },
     "supabase_publisher": {
       "work": [
-        "No scheduled automatic publishing; owner-directed publishing uses Windsor.ai directly after explicit instruction and public media URLs",
+        "No scheduled automatic publishing; owner-directed news publication uses the native Instagram, Facebook and LinkedIn APIs through news-manual-publish. Missing direct credentials block that platform; Windsor is not a dependency.",
         "Reconcile platform IDs and avoid duplicate posts; Supabase status is not a prerequisite for owner-directed publishing"
       ]
     }
@@ -83,7 +83,7 @@
     "generator": "scripts/prepare-ai-news-social-images.mjs",
     "validator": "scripts/validate-ai-news-social-contract.mjs",
     "media_generator": "Disabled; owner creates five 1200x1200 slides and 1600x1200 collage in ChatGPT",
-    "publisher": "Manual owner-directed Windsor.ai publication; Supabase optional for tracking",
+    "publisher": "Owner-only Command Center direct platform APIs; Supabase persists independent image/video dispatch and reconciliation state",
     "retry": "Only eligible pending assets; failures explicit; never reset published posts"
   },
   "acceptance": [
@@ -175,10 +175,11 @@
     "owner_creates_images_in_chatgpt": true,
     "publication_requires_explicit_owner_instruction": true,
     "images_may_be_attached_via_public_urls_without_supabase_storage": true,
-    "external_publication_via_windsor_ai": true,
-    "do_not_require_supabase_publisher_approval_for_owner_directed_windsor_publish": true,
+    "external_publication_via_windsor_ai": false,
+    "do_not_require_supabase_publisher_approval_for_owner_directed_windsor_publish": false,
     "prevent_duplicate_publications": true,
-    "preserve_existing_published_records": true
+    "preserve_existing_published_records": true,
+    "external_publication_via_direct_platform_apis": true
   },
   "website_syndication": {
     "route": "https://www.linkoteq.com/news",
@@ -244,5 +245,21 @@
       "mismatch_policy": "Never reuse an unrelated pending asset. Create or match the actual story after checking title, source and media; preserve unrelated drafts.",
       "duplicate_policy": "Idempotent asset/card upsert and atomic JSONB merges. Never resend social content for reconciliation."
     }
+  },
+  "direct_publication": {
+    "function": "news-manual-publish",
+    "platforms": [
+      "instagram",
+      "facebook",
+      "linkedin"
+    ],
+    "image_action": "Five-image Instagram carousel; Facebook and LinkedIn collage",
+    "video_action": "Instagram Reel, Facebook Page video and LinkedIn video; no automatic YouTube publication",
+    "authorization": "Owner approval through existing newsOwner route; Edge accepts verified service-role credentials only",
+    "secrets": "Direct account tokens live only in Supabase Edge Secrets. No credentials from request bodies or browser. NEWS_DIRECT_PUBLISH_ENABLED must be true.",
+    "processing": "Persist native container/media IDs. Resume only waiting-media state under an atomic claim. Persist final ID before permalink reconciliation. Never repeat an uncertain final publish request.",
+    "website": "Preserve same-story card identity, image/video links, first publication time and existing idempotency checks.",
+    "scope": "Owner-directed AI news workspace only; blog scheduler and legacy published records are unchanged.",
+    "readiness": "Configured is not proof of permission or successful delivery. Verify exact platform post ID and permalink before reporting live publication."
   }
 }
