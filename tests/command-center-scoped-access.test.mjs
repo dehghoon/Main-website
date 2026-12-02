@@ -45,7 +45,7 @@ test('database grants enforce owner-only writes, self-read, atomic audit and rev
     insert into auth.users values ('00000000-0000-0000-0000-000000000001','dehghani.pmp@gmail.com',now(),'{}'),
     ('00000000-0000-0000-0000-000000000002','employee@example.com',now(),'{"role":"employee"}'),
     ('00000000-0000-0000-0000-000000000003','other@example.com',now(),'{"role":"employee"}');`);
-  await db.exec(fs.readFileSync('supabase/migrations/20261202013640_employee_scoped_command_center_access.sql','utf8'));
+  await db.exec(fs.readFileSync('supabase/migrations/20261202014126_employee_scoped_command_center_access.sql','utf8'));
   const setUser = async n => db.query(`select set_config('request.jwt.claim.sub',$1,false)`,[`00000000-0000-0000-0000-00000000000${n}`]);
   await setUser(2);
   await assert.rejects(db.query(`select public.command_center_manage_grant('employee@example.com','github','dehghoon/Main-website',4)`),/owner_required/);
