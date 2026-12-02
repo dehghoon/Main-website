@@ -1,6 +1,8 @@
 'use client';
 import {useState} from 'react';
 import {captionParts,captionLimit} from '@/lib/news/policy';
+import {newsDestinations} from '@/lib/news/batch';
+import type {BatchResult} from '@/lib/news/batch';
 import type {Platform,MediaKind} from '@/lib/news/policy';
 type Media={id:string;kind:MediaKind;slot:number;status:string;public_url:string;github_path:string|null;filename:string};
 type Dispatch={platform:Platform;kind:MediaKind;description:string;hashtags:string;status:string;external_post_id:string|null;external_post_url:string|null;error_message:string|null};
@@ -21,6 +23,7 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  const brief=briefValue(report.creative_brief),[platform,setPlatform]=useState<Platform>('instagram'),[kind,setKind]=useState<MediaKind>('image');
  const initial=(p:Platform,k:MediaKind)=>report.dispatches?.find(d=>d.platform===p&&d.kind===k)||defaultCopy(report,p,k);
  const [copy,setCopy]=useState<Record<string,{description:string;hashtags:string}>>({}),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[approved,setApproved]=useState(false),[postUrl,setPostUrl]=useState('');
+ const [batchResults,setBatchResults]=useState<BatchResult[]>([]);
  const key=platform+kind,draft=copy[key]||initial(platform,kind),job=report.dispatches?.find(d=>d.platform===platform&&d.kind===kind),locked=!!job&&job.status!=='draft',legacy=kind==='image'&&report.publications.some(p=>p.platform===platform&&['published','processing'].includes(p.status));
  const latest=(k:MediaKind,slot:number)=>report.media?.find(m=>m.kind===k&&m.slot===slot&&m.status==='ready');
  const imageUrls=[0,1,2,3,4,5].map((slot)=>latest('image',slot)?.public_url||(slot===5?report.image_url:report.carousel_urls?.[slot]));
@@ -28,6 +31,13 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  async function run(action:()=>Promise<void>){setBusy(true);setMessage('');try{await action();}catch(e){const code=e instanceof Error?e.message:'request_failed';setMessage(errors[code]||`عملیات انجام نشد: ${code}`);onRefresh();}finally{setBusy(false);}}
  async function upload(file:File,k:MediaKind,slot:number){await run(async()=>{setMessage('در حال بارگذاری رسانه…');const init=await api('media',{action:'prepare',assetId:report.id,filename:file.name,type:file.type,size:file.size,kind:k,slot});const response=await fetch(init.uploadUrl,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});if(!response.ok)throw Error('upload_failed');setMessage('در حال بررسی فایل و ثبت در GitHub…');await api('media',{action:'finalize',assetId:report.id,mediaId:init.mediaId});setMessage('رسانه در GitHub ثبت شد.');onRefresh();});}
  async function send(action:string){await run(async()=>{const result=await api('workspace',{action,assetId:report.id,platform,kind,...draft,approved,url:postUrl});setMessage(action==='save'?'پیش‌نویس ذخیره شد.':action==='verify'?'لینک انتشار ثبت و کارت خبر به‌روز شد.':result.status==='submitted'?'ارسال ثبت شد؛ نتیجه را در شبکه بررسی و لینک پست را ثبت کنید.':'نتیجهٔ ارسال نامشخص است؛ پیش از هر اقدامی شبکه را بررسی کنید.');setApproved(false);onRefresh();});}
+ async function publishAll(mediaKind:MediaKind){await run(async()=>{
+ const copies=Object.fromEntries(newsDestinations.map(p=>[p,copy[p+mediaKind]||initial(p,mediaKind)]));
+ setMessage('در حال ارسال به Instagram، Facebook و LinkedIn…');setBatchResults([]);
+ const result=await api('workspace',{action:'publish-all',assetId:report.id,kind:mediaKind,copies,approved});
+ setBatchResults(result.results);setMessage('نتیجهٔ ارسال در هر شبکه در زیر نمایش داده شده است.');setApproved(false);onRefresh();
+ });}
+ const statusLabels:Record<string,string>={submitted:'ارسال ثبت شد؛ لینک پست را بررسی کنید',published:'منتشرشده',processing:'در حال ارسال؛ دوباره ارسال نمی‌شود',unknown:'نتیجه نامشخص؛ ابتدا پست موجود را بررسی کنید',existing_published:'قبلاً منتشرشده؛ دوباره ارسال نشد',existing_processing:'ارسال قبلی در جریان است',blocked:'ارسال انجام نشد',draft_save_failed:'ذخیرهٔ پیش‌نویس ناموفق',changed_refresh_required:'وضعیت تغییر کرده؛ تازه‌سازی کنید'};
  return <details style={{marginTop:16}}><summary style={{fontWeight:700,cursor:'pointer'}}>پیش‌نمایش پیش‌نویس، رسانه‌ها و انتشار</summary>
  <div dir="rtl" style={{fontSize:14,lineHeight:1.8,paddingTop:16}}>
  <section aria-label="پیش‌نمایش خبر" style={{background:'#f5faf8',padding:16,borderRadius:12}}>
@@ -50,12 +60,17 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{(['instagram','facebook','linkedin'] as Platform[]).map(p=><button key={p} type="button" aria-pressed={platform===p} disabled={busy} onClick={()=>{setPlatform(p);setApproved(false);setPostUrl('');}}>{p}</button>)}</div>
  <div style={{display:'flex',gap:8,marginTop:8}}>{(['image','video'] as MediaKind[]).map(k=><button type="button" key={k} aria-pressed={kind===k} disabled={busy} onClick={()=>{setKind(k);setApproved(false);setPostUrl('');}}>{k==='image'?'پست عکس':'پست ویدیو'}</button>)}</div>
  <p>متن پیشنهادی از پیش‌نویس همین خبر تهیه شده؛ پیش از انتشار آن را بررسی و ویرایش کنید.</p>
- <label style={{display:'block'}}>توضیح<textarea dir="auto" rows={8} value={draft.description} disabled={busy||locked||legacy} onChange={e=>setCopy({...copy,[key]:{...draft,description:e.target.value}})} style={{width:'100%',boxSizing:'border-box',fontSize:14}}/></label>
- <label style={{display:'block'}}>هشتگ‌ها<textarea dir="auto" rows={2} value={draft.hashtags} disabled={busy||locked||legacy} onChange={e=>setCopy({...copy,[key]:{...draft,hashtags:e.target.value}})} style={{width:'100%',boxSizing:'border-box',fontSize:14}}/></label>
+ <label style={{display:'block'}}>توضیح<textarea dir="auto" rows={8} value={draft.description} disabled={busy||locked||legacy} onChange={e=>{setApproved(false);setCopy({...copy,[key]:{...draft,description:e.target.value}});}} style={{width:'100%',boxSizing:'border-box',fontSize:14}}/></label>
+ <label style={{display:'block'}}>هشتگ‌ها<textarea dir="auto" rows={2} value={draft.hashtags} disabled={busy||locked||legacy} onChange={e=>{setApproved(false);setCopy({...copy,[key]:{...draft,hashtags:e.target.value}});}} style={{width:'100%',boxSizing:'border-box',fontSize:14}}/></label>
  <details open><summary>پیش‌نمایش پست {platform}</summary><p dir="auto" style={{whiteSpace:'pre-wrap'}}>{captionParts(draft.description,draft.hashtags)}</p></details>
  <p>{captionParts(draft.description,draft.hashtags).length} / {captionLimit(platform)} · وضعیت: {job?.status||'پیش‌نویس'}</p>
  {legacy&&<p>انتشار قبلی این خبر در همین شبکه ثبت شده؛ ارسال دوباره مسدود است.</p>}
- {!locked&&!legacy&&<><button type="button" disabled={busy} onClick={()=>void send('save')}>ذخیرهٔ پیش‌نویس</button><label style={{display:'block',margin:'12px 0'}}><input type="checkbox" checked={approved} disabled={busy} onChange={e=>setApproved(e.target.checked)}/> متن، رسانه و انتشار واقعی این خبر در {platform} را تأیید می‌کنم.</label><button type="button" disabled={busy||!approved} onClick={()=>void send('publish')}>انتشار {kind==='image'?'عکس':'ویدیو'} در {platform}</button></>}
+ {!locked&&!legacy&&<button type="button" disabled={busy} onClick={()=>void send('save')}>ذخیرهٔ پیش‌نویس {platform}</button>}
+ <label style={{display:'block',margin:'12px 0'}}><input type="checkbox" checked={approved} disabled={busy} onChange={e=>setApproved(e.target.checked)}/> متن و رسانهٔ خبر را برای انتشار در هر سه شبکه تأیید می‌کنم.</label>
+ <div style={{display:'flex',gap:12,flexWrap:'wrap'}}><button type="button" disabled={busy||!approved} onClick={()=>void publishAll('image')}>انتشار عکس در هر سه شبکه</button><button type="button" disabled={busy||!approved} onClick={()=>void publishAll('video')}>انتشار ویدیو در هر سه شبکه</button></div>
+ <p>هر دکمه با متن و هشتگ مخصوص هر شبکه ارسال می‌کند. ارسال‌های ثبت‌شده یا نامشخص دوباره ارسال نمی‌شوند.</p>
+ {batchResults.length>0&&<ul aria-label="نتیجهٔ انتشار در سه شبکه">{batchResults.map(r=><li key={r.platform}>{r.platform}: {statusLabels[r.status]||r.status}{r.error&&<> · {errors[r.error]||r.error}</>}</li>)}</ul>}
+
  {job?.error_message&&<p dir="auto">{job.error_message}</p>}
  {job&&['submitted','unknown','published'].includes(job.status)&&<div><p>برای جلوگیری از ارسال تکراری، پست موجود را در حساب شبکه بررسی کنید و لینک همان پست را ثبت کنید.</p>{job.external_post_id&&<p dir="ltr">Post ID: {job.external_post_id}</p>}{safeUrl(job.external_post_url)&&<p><a href={safeUrl(job.external_post_url)}>مشاهدهٔ پست ثبت‌شده</a></p>}<input type="url" dir="ltr" aria-label="لینک پست منتشرشده" value={postUrl} onChange={e=>setPostUrl(e.target.value)} placeholder="https://…" style={{width:'100%',boxSizing:'border-box'}}/><button type="button" disabled={busy||!postUrl} onClick={()=>void send('verify')}>ثبت لینک پست و به‌روزرسانی خبر</button></div>}
  <p>YouTube: انتشار تا تأیید هویت کانال متصل فعال نیست.</p>
