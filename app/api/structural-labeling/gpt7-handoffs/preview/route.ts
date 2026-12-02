@@ -45,7 +45,7 @@ function statusFor(message: string) {
 }
 
 function githubConfig() {
-  const token = process.env.GPT7_GITHUB_TOKEN?.trim();
+  const token = ((process.env.GPT7_GITHUB_OWNER?.trim() || "Linko-teq").toLowerCase() === "linko-teq" ? process.env.LINKOTEQ_ORG_GITHUB_TOKEN?.trim() : undefined) || process.env.GPT7_GITHUB_TOKEN?.trim();
   if (!token) throw new Error("missing_server_env:GPT7_GITHUB_TOKEN");
 
   return {

@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "owner_access_required" }, { status: 403 });
     }
 
-    const token = safeEnv(process.env.GPT7_GITHUB_TOKEN);
+    const token = safeEnv(process.env.LINKOTEQ_ORG_GITHUB_TOKEN || process.env.GPT7_GITHUB_TOKEN);
     const repo = safeEnv(process.env.GPT7_GITHUB_REPO);
     const owner = safeEnv(process.env.GPT7_GITHUB_OWNER);
     const branch = safeEnv(process.env.GPT7_GITHUB_BRANCH);

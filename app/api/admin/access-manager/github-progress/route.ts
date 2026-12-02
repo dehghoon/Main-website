@@ -9,7 +9,7 @@ const responseHeaders = { "Cache-Control": "private, no-store", Vary: "Authoriza
 const registry = [...snapshot.tools, ...additionalDevelopmentTools];
 
 async function github(path: string) {
-  const token = process.env.COMMAND_CENTER_GITHUB_READ_TOKEN?.trim();
+  const token = (path.split('/')[0].toLowerCase() === 'linko-teq' ? process.env.LINKOTEQ_ORG_GITHUB_TOKEN?.trim() : undefined) || process.env.COMMAND_CENTER_GITHUB_READ_TOKEN?.trim() || process.env.GPT7_GITHUB_TOKEN?.trim();
   const response = await fetch(`https://api.github.com/repos/${path}`, {
     headers: {
       Accept: "application/vnd.github+json",

@@ -9,14 +9,15 @@ export const maintenanceRepositories = [...new Set([
 export class MaintenanceError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
-const readToken = () => process.env.COMMAND_CENTER_GITHUB_READ_TOKEN?.trim() || process.env.GPT7_GITHUB_TOKEN?.trim();
-const writeToken = () => process.env.COMMAND_CENTER_GITHUB_WRITE_TOKEN?.trim() || process.env.GPT7_GITHUB_TOKEN?.trim();
-export function writesConfigured() { return Boolean(writeToken()); }
+const orgToken = (repository?: string) => repository?.split('/')[0].toLowerCase() === 'linko-teq' ? process.env.LINKOTEQ_ORG_GITHUB_TOKEN?.trim() : undefined;
+const readToken = (repository?: string) => orgToken(repository) || process.env.COMMAND_CENTER_GITHUB_READ_TOKEN?.trim() || process.env.GPT7_GITHUB_TOKEN?.trim();
+const writeToken = (repository?: string) => orgToken(repository) || process.env.COMMAND_CENTER_GITHUB_WRITE_TOKEN?.trim() || process.env.GPT7_GITHUB_TOKEN?.trim();
+export function writesConfigured(repository?: string) { return Boolean(writeToken(repository)); }
 // Reuse the existing server credential; a dedicated maintenance token takes priority.
 // GitHub enforces its repository permissions on every request. Never expose it to the browser.
 export async function gh(repository: string, path: string, method = 'GET', body?: unknown) {
   if (!maintenanceRepositories.includes(repository)) throw new MaintenanceError(400, 'unknown_repository');
-  const token = method === 'GET' ? (readToken() || writeToken()) : writeToken();
+  const token = method === 'GET' ? (readToken(repository) || writeToken(repository)) : writeToken(repository);
   if (method !== 'GET' && !token) throw new MaintenanceError(503, 'github_write_not_configured');
   const response = await fetch(`https://api.github.com/repos/${repository}${path}`, {
     method, cache: 'no-store', signal: AbortSignal.timeout(12000),
@@ -53,7 +54,7 @@ export async function inventory(repository: string) {
     gh(repository, ''), pages(repository, '/branches'), pages(repository, '/pulls?state=open'), pages(repository, '/pulls?state=closed'),
   ]);
   return { repository, defaultBranch: repo.default_branch as string, checkedAt: new Date().toISOString(),
-    complete: branches.complete && pulls.complete, mergedCandidatesComplete: closed.complete, writesConfigured: writesConfigured(),
+    complete: branches.complete && pulls.complete, mergedCandidatesComplete: closed.complete, writesConfigured: writesConfigured(repository),
     branches: branches.items.map(b => ({ name: b.name as string, sha: b.commit.sha as string,
       protected: b.protected !== false || b.name === repo.default_branch,
       mergedHead: closed.items.some(p => p.merged_at && p.head.sha === b.commit.sha && p.head.repo?.full_name === repository && p.base.ref === repo.default_branch),
@@ -118,7 +119,7 @@ export async function act(repository: string, input: {
   action: string; branch?: string; pr?: number; headSha: string; baseSha: string; confirmed: boolean; reason?: string;
 }) {
   if (!input.confirmed || !/^[a-f0-9]{40}$/.test(input.headSha) || !/^[a-f0-9]{40}$/.test(input.baseSha)) throw new MaintenanceError(400, 'confirmation_required');
-  if (!writesConfigured()) throw new MaintenanceError(503, 'github_write_not_configured');
+  if (!writesConfigured(repository)) throw new MaintenanceError(503, 'github_write_not_configured');
   const current = await inspect(repository, { branch: input.branch, pr: input.pr });
   if (current.evidence.headSha !== input.headSha || current.evidence.baseSha !== input.baseSha) throw new MaintenanceError(409, 'revision_changed_refresh_required');
   if (input.action === 'delete-branch') {
