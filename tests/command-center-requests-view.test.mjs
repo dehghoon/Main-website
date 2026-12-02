@@ -11,6 +11,11 @@ const c={exports:{},require(name){if(name.endsWith('.css'))return {default:new P
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('app/owner/access-requests/AccessRequestsPanel.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,c);
 const request={request_id:'test',user_id:'test',employee_email:'employee@example.com',status:'pending',requested_at:'2026-12-01T18:00:00Z',reviewed_at:null,review_note:null,permissions:['existing.permission']};
 const catalog=[{permission:'requested.permission',area:'Test',label:'Requested permission',description:'Requested only'},{permission:'existing.permission',area:'Test',label:'Existing permission',description:null}];
-const render=r=>renderToStaticMarkup(React.createElement(c.exports.RequestsView,{requests:[r],catalog,busy:null,message:'',onReview:async()=>{}}));
-test('existing grants never masquerade as requested access or enable quick approval',()=>{const html=render(request);assert.ok(html.includes('دسترسی مشخص نشده'));assert.ok(!html.includes('تأیید موارد درخواست‌شده'));assert.ok(!html.includes('دلیل رد'));});
-test('explicit catalog-backed requests enable quick approval with collapsed detail controls',()=>{const html=render({...request,requested_permissions:['requested.permission','unknown.permission']});assert.ok(html.includes('1 دسترسی درخواست‌شده'));assert.ok(html.includes('تأیید موارد درخواست‌شده'));assert.ok(html.includes('aria-pressed="true"'));assert.ok(!html.includes('unknown.permission'));});
+const render=()=>renderToStaticMarkup(React.createElement(c.exports.default,{preview:{requests:[request],catalog}}));
+test('collapsed request retains every catalog permission, checkbox and original review action',()=>{
+ const html=render();
+ for(const text of ['Requested permission','Existing permission','Approve Selected Access','Reject Request','Review note','Search email','Pending','Approved','Rejected'])assert.ok(html.includes(text),text);
+ assert.equal((html.match(/type="checkbox"/g)??[]).length,catalog.length);
+ assert.ok(html.includes('<details'));
+ assert.ok(!html.includes('checked=""'));
+});
