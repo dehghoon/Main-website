@@ -49,14 +49,14 @@ test('website reconciliation keeps original publication date, slug and image/vid
  const after=(await db.query('select * from ai_news_website_feed')).rows[0];assert.equal(after.slug,before.slug);assert.equal(after.published_at.getTime(),before.published_at.getTime());assert.equal(after.social_links.instagram,'https://instagram.com/p/IMAGE');assert.equal(after.video_links.instagram,'https://instagram.com/reel/VIDEO');
  await db.exec('set role authenticated');await assert.rejects(db.query('select * from news_manual_dispatches'),/permission denied/);await assert.rejects(db.query(`select news_confirm_publication('00000000-0000-4000-8000-000000000002',null)`),/permission denied/);await db.close();
 });
-function publisherHarness({uncertain=false}={}){
+function publisherHarness({uncertain=false,serviceVerification=false}={}){
  const root='https://example.supabase.co',job={id:'job',asset_id:'asset',platform:'instagram',kind:'image',status:'draft',description:'An engineering news description with enough detail for publishing.',hashtags:'#BIM',updated_at:'v1'};
  const tables={news_manual_dispatches:[job],news_workspace_media:[0,1,2,3,4,5].map(slot=>({slot,kind:'image',status:'ready',asset_id:'asset',public_url:root+'/storage/v1/object/public/blog-media/news-command-center/asset/'+slot+'.jpg'})),ai_news_social_publications:[]};
  let handler,sends=0;
  const db={rpc:async()=>({error:null}),from(table){let patch=null;const filters=[];const q={select(){return q;},order(){return q;},eq(k,v){filters.push(r=>r[k]===v);return q;},in(k,v){filters.push(r=>v.includes(r[k]));return q;},update(p){patch=p;return q;},run(single){const matches=tables[table].filter(r=>filters.every(fn=>fn(r)));if(patch)matches.forEach(r=>Object.assign(r,patch));const result=structuredClone(matches);return {data:single?result[0]||null:result,error:null};},maybeSingle(){return Promise.resolve(q.run(true));},then(resolve,reject){return Promise.resolve(q.run(false)).then(resolve,reject);}};return q;}};
  const code=ts.transpileModule(read('supabase/functions/news-manual-publish/index.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- vm.runInNewContext(code,{exports:{},require:n=>n.includes('supabase-js')?{createClient:()=>db}:{},Deno:{env:{get:n=>({SUPABASE_URL:root,SUPABASE_SERVICE_ROLE_KEY:'test-service',WINDSOR_API_KEY:'test-windsor'})[n]},serve:fn=>{handler=fn;}},Response,URL,AbortSignal,fetch:async()=>{sends++;if(uncertain)throw Error('timeout');return Response.json({data:{post_id:'12345678912345'}});}});
- return {job,get sends(){return sends;},call:(authorized=true)=>handler(new Request('https://example.test',{method:'POST',headers:{authorization:authorized?'Bearer test-service':'Bearer forged','content-type':'application/json'},body:JSON.stringify({id:'job'})}))};
+ vm.runInNewContext(code,{exports:{},require:n=>n.includes('supabase-js')?{createClient:()=>db}:{},Deno:{env:{get:n=>({SUPABASE_URL:root,SUPABASE_SERVICE_ROLE_KEY:'test-service',WINDSOR_API_KEY:'test-windsor'})[n]},serve:fn=>{handler=fn;}},Response,URL,AbortSignal,atob,fetch:async(_url,options)=>{if(options?.method==='HEAD')return new Response(null,{status:serviceVerification?200:401});sends++;if(uncertain)throw Error('timeout');return Response.json({data:{post_id:'12345678912345'}});}});
+ return {job,get sends(){return sends;},call:(authorized=true)=>handler(new Request('https://example.test',{method:'POST',headers:{authorization:typeof authorized==='string'?authorized:authorized?'Bearer test-service':'Bearer forged','content-type':'application/json'},body:JSON.stringify({id:'job'})}))};
 }
 test('publisher rejects forged credentials and concurrent clicks send exactly one real provider request',async()=>{
  const h=publisherHarness();assert.equal((await h.call(false)).status,403);assert.equal(h.sends,0);
@@ -65,4 +65,10 @@ test('publisher rejects forged credentials and concurrent clicks send exactly on
 });
 test('ambiguous provider timeout stays unknown and a later click cannot resend',async()=>{
  const h=publisherHarness({uncertain:true});assert.equal((await h.call()).status,200);assert.equal(h.job.status,'unknown');assert.equal((await h.call()).status,409);assert.equal(h.sends,1);
+});
+
+test('alternate service credentials require successful server verification, not a decoded role alone',async()=>{
+ const token='Bearer header.'+btoa(JSON.stringify({role:'service_role'}))+'.signature';
+ const denied=publisherHarness();assert.equal((await denied.call(token)).status,403);assert.equal(denied.sends,0);
+ const verified=publisherHarness({serviceVerification:true});assert.equal((await verified.call(token)).status,200);assert.equal(verified.sends,1);
 });
