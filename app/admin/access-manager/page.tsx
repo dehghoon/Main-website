@@ -152,8 +152,9 @@ export default function AccessManager() {
  <p>Active platform permission catalog. Owner can grant or revoke these permissions using the existing audited server function. Application-level enforcement is verified separately.</p>
  <button type="button" onClick={()=>void loadCatalog()}>Refresh permission catalog</button>
  {catalogMessage&&<p role="alert">{catalogMessage}</p>}
- {section==="Employees"&&<><h3>Employee access requests</h3><AccessRequestsPanel />
- <EmployeeScopedAccess token={token} />
+ {section==="Employees"&&<><AccessRequestsPanel />
+ <details className={styles.disclosure} dir="rtl"><summary>مدیریت دسترسی کارمند · GitHub و مشاهدهٔ Operations</summary><EmployeeScopedAccess token={token} /></details>
+ <details className={styles.disclosure}><summary>تنظیمات تکمیلی مجوزها و لیبلینگ</summary>
  <h3>Owner permission grant / revoke</h3><p>Uses the existing audited platform permission function. Only registered employee accounts and active catalog permissions are eligible.</p>
  <label>Employee email <input type="email" value={grantEmail} onChange={e=>setGrantEmail(e.target.value)} placeholder="employee@example.com"/></label>
  <label>Permission <select value={grantPermission} onChange={e=>setGrantPermission(e.target.value)}><option value="">Choose permission</option>{catalog.map(p=><option key={p.permission} value={p.permission}>{p.area}: {p.label}</option>)}</select></label>
@@ -161,7 +162,7 @@ export default function AccessManager() {
  <section><h3>Labeling permissions</h3><p>Owner-managed employee permissions. Changes use the existing audited Labeling RPC.</p><button type="button" disabled={labelingLoading} onClick={()=>void loadLabeling()}>Refresh employees</button>{labelingMessage&&<p role="alert">{labelingMessage}</p>}
  {labeling.map(employee=><article key={employee.email} style={{border:"1px solid #ccd8e0",padding:14,marginTop:12,borderRadius:10}}><strong>{employee.email}</strong><div style={{display:"flex",flexWrap:"wrap",gap:12,marginTop:12}}>
  {(["labeling.workspace","labeling.upload","labeling.annotate","labeling.submit"] as const).map(permission=><label key={permission} style={{display:"flex",alignItems:"center",gap:6}}><input type="checkbox" disabled={labelingLoading} checked={employee.permissions?.includes(permission)??false} onChange={e=>void setLabelingPermission(employee.email,permission,e.target.checked)}/>{permission}</label>)}</div></article>)}
- </section>
+ </section></details>
  </> }
  {section==="Timesheet"&&<><h3>Existing Timesheet roles (read-only)</h3><p>Owner is a platform role, not a Timesheet database role. Role changes are disabled until database-level authorization is verified.</p><button type="button" onClick={()=>void loadTimesheet()}>Refresh Timesheet users</button>{timesheetMessage&&<p role="alert">{timesheetMessage}</p>}{timesheetProfiles.map(p=><p key={p.id}>{p.full_name} · {p.email} — <strong>{p.role}</strong></p>)}</>}
  {section!=="Employees"&&<><h3>Owner grant / revoke {section} permissions</h3><label>Employee email <input type="email" value={grantEmail} onChange={e=>setGrantEmail(e.target.value)} placeholder="employee@example.com"/></label><label>Permission <select value={grantPermission} onChange={e=>setGrantPermission(e.target.value)}><option value="">Choose permission</option>{catalog.filter(p=>p.area.toLowerCase().includes(section==="Timesheet"?"timesheet":"blog")).map(p=><option key={p.permission} value={p.permission}>{p.label}</option>)}</select></label><div style={{display:"flex",gap:10,marginTop:12}}><button type="button" disabled={grantBusy||!grantEmail||!grantPermission||!grantPermission.startsWith(section==="Timesheet"?"timesheet.":"blog.")} onClick={()=>void changePlatformPermission(true)}>Grant</button><button type="button" disabled={grantBusy||!grantEmail||!grantPermission||!grantPermission.startsWith(section==="Timesheet"?"timesheet.":"blog.")} onClick={()=>void changePlatformPermission(false)}>Revoke</button></div>{grantMessage&&<p role="status">{grantMessage}</p>}</>}

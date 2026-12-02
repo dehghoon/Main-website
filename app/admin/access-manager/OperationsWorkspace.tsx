@@ -17,7 +17,7 @@ type Tool = {
   targetCore: string;
   evidencePath: string | null;
 };
-type Snapshot = { inspectedAt: string; latestAvailableVersion: string; tools: Tool[] };
+export type Snapshot = { inspectedAt: string; latestAvailableVersion: string; tools: Tool[] };
 type View = "coordination" | "tools" | "marketing" | "github";
 
 const steps = [
@@ -282,14 +282,16 @@ const tabs = [
   { id: "github", label: "وضعیت و پاک‌سازی GitHub", icon: GitPullRequest },
 ] as const;
 
-export default function OperationsWorkspace({ token, employee = false }: { token: string; employee?: boolean }) {
+export default function OperationsWorkspace({ token, employee = false, previewSnapshot }: { token: string; employee?: boolean; previewSnapshot?: Snapshot }) {
   const [view, setView] = useState<View>(employee ? "tools" : "coordination");
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(previewSnapshot ?? null);
   const [failed, setFailed] = useState(false);
-  const [selected, setSelected] = useState(employee ? "" : "3D Model");
+  const [selected, setSelected] = useState(employee ? (previewSnapshot?.tools[0]?.tool ?? "") : "3D Model");
+  const [toolSearch, setToolSearch] = useState("");
   const [marketing, setMarketing] = useState<"blog" | "news" | "video">("blog");
 
   useEffect(() => {
+    if (previewSnapshot) return;
     const controller = new AbortController();
     fetch(employee ? "/api/admin/access-manager/operations" : "/api/admin/access-manager/core", {
       headers: { Authorization: `Bearer ${token}` },
@@ -306,7 +308,7 @@ export default function OperationsWorkspace({ token, employee = false }: { token
       if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, [token, employee]);
+  }, [token, employee, previewSnapshot]);
 
   const tools = [...(snapshot?.tools ?? []), ...(employee ? [] : additionalDevelopmentTools)];
   const tool = tools.find(item => item.tool === selected);
@@ -319,7 +321,7 @@ export default function OperationsWorkspace({ token, employee = false }: { token
     </header>
 
     <nav className={styles.tabs} aria-label="نماهای محیط کاری">
-      {tabs.filter(tab => !employee || tab.id === "tools").map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
+      {tabs.filter(tab => (!employee || tab.id === "tools") && (!previewSnapshot || ["coordination", "tools"].includes(tab.id))).map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
         <Icon size={18} aria-hidden="true" />{label}
       </button>)}
     </nav>
@@ -329,50 +331,54 @@ export default function OperationsWorkspace({ token, employee = false }: { token
         <div className={styles.title}><Network aria-hidden="true" /><h2>نقشهٔ تحویل کار بین GPTها</h2></div>
         <div className={styles.orchestrator}><b dir="ltr">GPT-4</b><div><strong>هماهنگ‌کننده</strong>
           <p>وابستگی‌ها و نسخهٔ Core را تطبیق می‌دهد، مسئول مرحلهٔ بعد را مشخص می‌کند و شواهد تست، امنیت و استقرار را جداگانه بررسی می‌کند.</p></div></div>
-        <ol className={styles.flow}>{steps.map(([agent, name, output]) => <li key={name}>
-          <span className={styles.agent} dir="ltr">{agent}</span><strong>{name}</strong><small>{output}</small>
-        </li>)}</ol>
-        <div className={styles.aux}>
+        <ol className={styles.timeline}>{steps.map(([agent, name, output], index) => <li key={name}><span className={styles.stepNumber}>{index + 1}</span><details><summary>{name}</summary><p><bdi>{agent}</bdi> · {output}</p></details></li>)}</ol>
+        <details className={styles.disclosure}><summary>مسیرهای تخصصی و قراردادهای تحویل</summary><div className={styles.aux}>
           <p><b dir="ltr">GPT-6 → GPT-7 → GPT-6 → GPT-3</b><br />آماده‌سازی صفحه و درخواست تشخیص → تشخیص عناصر → بازسازی و اعتبارسنجی هندسه → اتصال به برنامه</p>
           <p><b dir="ltr">GPT-4 ↔ GPT-5</b><br />درخواست بازبینی امنیت → ارجاع اصلاح → بررسی مجدد</p>
           <p><b dir="ltr">GPT-4 → GPT-8</b><br />شواهد قابلیت و نسخهٔ تأییدشده برای تهیهٔ محتوا</p>
         </div>
-        <a href={`${canonical}/orchestration/AGENT_HANDOFF_WORKFLOW.md`}>قرارداد تحویل کار در GitHub <ArrowUpRight size={15} /></a>
+        <a href={`${canonical}/orchestration/AGENT_HANDOFF_WORKFLOW.md`}>قرارداد تحویل کار در GitHub <ArrowUpRight size={15} /></a></details>
       </div>
       <div className={styles.panel}>
-        <div className={styles.title}><GitPullRequest aria-hidden="true" /><h2>پیگیری هماهنگی از روی شواهد</h2></div>
+        <details><summary>شواهد و سوابق هماهنگی</summary>
         <div className={styles.aux}>
           <div><b>Importer · تحویل مشخصات</b><p>تحویل GPT-1 به GPT-2 مستند شده. شاهد قدیمی است و از آن وضعیت اجرای فعلی استنباط نمی‌شود.</p><a href="https://github.com/dehghoon/linkoteq-structural-importer/blob/main/handoffs/gpt1-to-gpt2.md">پروندهٔ تحویل در GitHub</a></div>
           <div><b>Core · تطبیق نسخه</b><p>{snapshot ? <span dir="ltr">{snapshot.latestAvailableVersion}</span> : "نسخه از سوابق Core خوانده می‌شود."} · ماتریس مهاجرت و موانع هر ابزار</p><a href={`${canonical}/orchestration/core-v06-migration/matrix-2026-11-13.md`}>ماتریس مهاجرت</a></div>
           <div><b>پروندهٔ هر ابزار</b><p>شاهد ثبت‌شده، بازبینی بعدی و نقش مسئول را در نمای توسعه ببینید.</p><button type="button" onClick={() => setView("tools")}>باز کردن توسعهٔ ابزارها</button></div>
         </div>
-      </div>
+      </details></div>
     </>}
 
     {view === "tools" && <div className={styles.panel}>
       <div className={styles.title}><Boxes aria-hidden="true" /><h2>مراحل توسعهٔ ابزارها</h2></div>
       {failed ? <p role="alert">سوابق مخزن در دسترس نیست. صفحه را دوباره بارگذاری کنید.</p> : !snapshot ? <p role="status">در حال خواندن سوابق ابزارها…</p> : <>
         {employee && tools.length === 0 && <p>هنوز دسترسی Operations برای ابزاری به شما اختصاص داده نشده است.</p>}
-        <p className={styles.muted}>نمای شواهد مخزن تا <bdi>{snapshot.inspectedAt}</bdi>. مرحلهٔ برجسته محل شاهد ثبت‌شده را نشان می‌دهد. نتیجهٔ تست آزمایشی، تأیید مالک و آزمون محیط اصلی جداگانه ثبت می‌شوند.</p>
-        <div className={styles.toolPicker} aria-label="انتخاب ابزار">
-          {tools.map(item => <button key={item.tool} type="button" dir="ltr" aria-pressed={selected === item.tool} onClick={() => setSelected(item.tool)}>{item.tool}</button>)}
+        <div className={styles.selector}>
+          <label>جستجوی ابزار<input type="search" value={toolSearch} onChange={e => setToolSearch(e.target.value)} placeholder="نام ابزار…" /></label>
+          <label>ابزار موردنظر<select value={selected} onChange={e => setSelected(e.target.value)}>
+            {tools.filter(item => item.tool === selected || item.tool.toLowerCase().includes(toolSearch.toLowerCase())).map(item => <option key={item.tool} value={item.tool}>{item.tool}</option>)}
+          </select></label>
         </div>
+        <details className={styles.disclosure}><summary>منبع و زمان بررسی وضعیت</summary><p>نمای شواهد مخزن تا <bdi>{snapshot.inspectedAt}</bdi>. محل شاهد ثبت‌شده، درصد تکمیل یا تأیید اجرای تولید نیست.</p></details>
         {tool && evidence && <article className={styles.record}>
           <div className={styles.recordTop}><h3 dir="ltr">{tool.tool}</h3><a dir="ltr" href={`https://github.com/${tool.repository}`}>GitHub <ArrowUpRight size={15}/></a></div>
-          {selected === "PDF to Model" && <>
+          <p className={styles.next}><strong>اقدام بعدی</strong><br />{evidence.next}</p>
+          <p>{evidence.observation}</p>
+          {selected === "PDF to Model" && <details className={styles.disclosure}><summary>مسیر اجرا و پیش‌نیاز آموزش</summary>
             <p>مسیر پردازش هر PDF با GPT-6 شروع می‌شود: آماده‌سازی صفحه → درخواست تشخیص از GPT-7 → دریافت شواهد → ادامهٔ بازسازی در GPT-6. استخراج گرید، OCR و بررسی مقیاس در سمت GPT-6 است؛ این فهرست الزام به پایان همهٔ آن‌ها پیش از درخواست تشخیص ایجاد نمی‌کند.</p>
             <details><summary>پیش‌نیاز مستقل: لیبلینگ، آموزش و آماده‌سازی مدل تشخیص</summary>
               <p>این چرخه برای ساخت نسخهٔ قابل استفادهٔ مدل است و برای هر PDF جدید تکرار نمی‌شود.</p>
               <ol className={styles.flow}>{detectorPreparationStages.map(([agent, name, status]) => <li key={name}><span className={styles.agent} dir="ltr">{agent}</span><strong>{name}</strong><small>{status}</small></li>)}</ol>
             </details>
-          </>}
-          {drawingStages[selected] ? <ol className={styles.flow}>{drawingStages[selected].map(([agent, name, status]) =>
-            <li key={name}><span className={styles.agent} dir="ltr">{agent}</span><strong>{name}</strong><small>{status}</small></li>
-          )}</ol> : <ol className={styles.flow}>{steps.map(([agent, name], index) => <li key={name} data-evidence={evidence.stage === index}>
-            <span className={styles.agent} dir="ltr">{agent}</span><strong>{name}</strong><small>{evidence.stage === index ? "شاهد ثبت‌شده" : "نیازمند بررسی این مرحله"}</small>
-          </li>)}</ol>}
-          {!employee && drawingStages[selected] && <section aria-label="اتصال لیبلینگ و PDF to Model" className={styles.next}>
-            <strong>اتصال مشترک لیبلینگ و PDF to Model</strong>
+          </details>}
+          <div className={styles.stageSummary}><strong>مراحل و شواهد</strong><span>{drawingStages[selected] ? `${drawingStages[selected].length} مرحله · وضعیت در جزئیات هر مرحله` : evidence.stage < 0 ? "شاهد مرحله ثبت نشده" : `محل شاهد: مرحلهٔ ${evidence.stage + 1} از ${steps.length}`}</span>
+            {!drawingStages[selected] && evidence.stage >= 0 && <progress max={steps.length} value={evidence.stage + 1} aria-label="محل مرحلهٔ دارای شاهد در مسیر توسعه" />}
+          </div>
+          <ol className={styles.timeline}>{(drawingStages[selected] ?? steps).map(([agent, name, status], index) => <li key={name} data-current={!drawingStages[selected] && evidence.stage === index}>
+            <span className={styles.stepNumber}>{index + 1}</span><details><summary>{name}<span className={styles.stageLabel}>{!drawingStages[selected] && evidence.stage === index ? 'شاهد ثبت‌شده' : 'در انتظار بررسی'}</span></summary><p><bdi>{agent}</bdi> · {status}</p></details>
+          </li>)}</ol>
+          {drawingStages[selected] && <details aria-label="اتصال لیبلینگ و PDF to Model" className={styles.next}>
+            <summary>نقطهٔ اتصال لیبلینگ و PDF to Model</summary>
             <p>لیبلینگ دستی → تأیید مالک → پذیرش مستقل GPT-7 → دیتاست → آموزش و ارزیابی → نسخهٔ تأییدشدهٔ تشخیص → شواهد تشخیص → بازسازی GPT-6</p>
             <p>پردازش هر PDF: آماده‌سازی صفحه در GPT-6 → ارسال صفحه و درخواست تشخیص به GPT-7 → تشخیص با مدل تأییدشده → بازگشت شواهد به GPT-6 → بازسازی هندسه.</p>
             <p>{detectionHandoff.status}</p>
@@ -381,25 +387,25 @@ export default function OperationsWorkspace({ token, employee = false }: { token
             <p><a href="https://github.com/Linko-teq/linkoteq-drawing-reconstruction/blob/main/docs/UPLOAD_TO_3D_CONTRACT.md">قرارداد درخواست GPT-6 به GPT-7</a> · <a href="https://github.com/Linko-teq/linkoteq-drawing-reconstruction/blob/main/docs/RECONSTRUCTION_SPEC.md">مشخصات بازسازی و قرارداد فعال v0.2</a></p>
             <small>سند Upload to 3D هنوز ارجاع تاریخی v0.1 دارد؛ کلاس‌های فعال ستون، تیر و دیوار از قرارداد v0.2 پیروی می‌کنند.</small>
             <p><a href="https://github.com/Linko-teq/linkoteq-structural-detection/blob/main/project-status.json">وضعیت فرستنده GPT-7</a> · <a href="https://github.com/Linko-teq/linkoteq-drawing-reconstruction/blob/main/project-status.json">وضعیت گیرنده GPT-6</a></p>
-            <button type="button" onClick={() => setSelected(selected === "Structural Labeling" ? "PDF to Model" : "Structural Labeling")}>نمایش همین اتصال در مسیر {selected === "Structural Labeling" ? "PDF to Model" : "Structural Labeling"}</button>
+            <button type="button" disabled={employee && !tools.some(t => t.tool === (selected === "Structural Labeling" ? "PDF to Model" : "Structural Labeling"))} onClick={() => setSelected(selected === "Structural Labeling" ? "PDF to Model" : "Structural Labeling")}>نمایش همین اتصال در مسیر {selected === "Structural Labeling" ? "PDF to Model" : "Structural Labeling"}</button>
             <small>وضعیت بر پایهٔ بررسی مخازن در ۱ دسامبر ۲۰۲۶ است؛ تأیید قرارداد به معنی آماده‌بودن اجرای تولید نیست.</small>
-          </section>}
-          <p>{evidence.observation}</p>
+          </details>}
+          <details className={styles.disclosure}><summary>نسخهٔ Core، مسئول و شواهد فنی</summary>
           <dl className={styles.facts}>
             <div><dt>مرز فعلی Core</dt><dd dir="ltr">{tool.currentCore}</dd></div>
             <div><dt>هدف مهاجرت</dt><dd dir="ltr">{tool.targetCore}</dd></div>
             <div><dt>مسئول پیشنهادی بازبینی</dt><dd dir="ltr">{evidence.owner}</dd></div>
           </dl>
-          <p className={styles.next}><strong>اقدام بعدی</strong><br />{evidence.next}</p>
           <div className={styles.links}>
             {tool.commit && tool.evidencePath && <a href={`https://github.com/${tool.repository}/blob/${tool.commit}/${tool.evidencePath}`}>شاهد کد · <bdi>{tool.commit.slice(0, 7)}</bdi></a>}
             {evidence.statusPath && <a href={`https://github.com/${tool.repository}/blob/main/${evidence.statusPath}`}>پروندهٔ وضعیت یا تحویل</a>}
           </div>
+          </details>
           {selected === "Structural Labeling" && <p><a href="/structural-labeling">باز کردن محیط لیبلینگ</a> · <a href="/structural-labeling/regionkit">RegionKit — لیبلینگ دستی</a> · <a href="https://github.com/Linko-teq/linkoteq-structural-detection">مخزن دریافت GPT-7</a></p>}
-          {!employee && <>
+          {!employee && !previewSnapshot && <details className={styles.disclosure}><summary>وضعیت و پاک‌سازی مخزن GitHub</summary>
           <GitHubProgress key={tool.tool} token={token} tool={tool.tool} />
           <GitHubMaintenance key={tool.repository} token={token} repository={tool.repository} />
-          </>}
+          </details>}
         </article>}
       </>}
     </div>}

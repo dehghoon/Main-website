@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {createRequire} from 'node:module';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import ts from 'typescript';
+const require=createRequire(import.meta.url);
+const c={exports:{},require(name){if(name.endsWith('.css'))return {default:new Proxy({},{get:(_,p)=>String(p)})};if(name.includes('supabase-browser'))return {};return require(name);}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('app/owner/access-requests/AccessRequestsPanel.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,c);
+const request={request_id:'test',user_id:'test',employee_email:'employee@example.com',status:'pending',requested_at:'2026-12-01T18:00:00Z',reviewed_at:null,review_note:null,permissions:['existing.permission']};
+const catalog=[{permission:'requested.permission',area:'Test',label:'Requested permission',description:'Requested only'},{permission:'existing.permission',area:'Test',label:'Existing permission',description:null}];
+const render=r=>renderToStaticMarkup(React.createElement(c.exports.RequestsView,{requests:[r],catalog,busy:null,message:'',onReview:async()=>{}}));
+test('existing grants never masquerade as requested access or enable quick approval',()=>{const html=render(request);assert.ok(html.includes('دسترسی مشخص نشده'));assert.ok(!html.includes('تأیید موارد درخواست‌شده'));assert.ok(!html.includes('دلیل رد'));});
+test('explicit catalog-backed requests enable quick approval with collapsed detail controls',()=>{const html=render({...request,requested_permissions:['requested.permission','unknown.permission']});assert.ok(html.includes('1 دسترسی درخواست‌شده'));assert.ok(html.includes('تأیید موارد درخواست‌شده'));assert.ok(html.includes('aria-pressed="true"'));assert.ok(!html.includes('unknown.permission'));});
