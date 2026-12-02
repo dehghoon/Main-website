@@ -96,7 +96,7 @@ export default function WoodCalculator() {
   }
   const accessPanel=<section className={styles.card}><p>{accessMessage}</p>
     <a className="primaryButton" href="/customer-login?tool=wood_design">Sign in / request Beta access</a>{" "}
-    <a href="/blog/login">Employee sign in</a></section>;
+    <a href="/blog/login?returnTo=%2Ftools%2Fwood-design">Employee sign in</a></section>;
   const selector=<section className={styles.card}><label>Country / standard<select value={country} onChange={e=>{++generation.current;setCountry(e.target.value);setResult(null);setError("");setBusy(false);}}><option value="US">USA · NDS 2024</option><option value="CA">Canada · CSA O86:24 · limited framing profile</option></select></label></section>;
 
   if(!allowed)return <>{selector}<MaterialCatalogPreview key={country} country={country as "US"|"CA"}/>{accessPanel}</>;

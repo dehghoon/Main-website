@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Building2, ChevronDown, Clock3, Layers3, LifeBuoy, Snowflake, Tag, UsersRound } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { getSupabase } from "@/lib/supabase-browser";
 import { engineeringTools } from "@/lib/engineering-tools";
 
@@ -35,12 +36,15 @@ export default function SiteHeader() {
   const [employeeSignedIn, setEmployeeSignedIn] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [employeeName, setEmployeeName] = useState("");
+  const pathname = usePathname();
   const [returnTo, setReturnTo] = useState("/");
 
   useEffect(() => {
     const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     setReturnTo(current.startsWith("/blog/login") ? "/" : current);
+  }, [pathname]);
 
+  useEffect(() => {
     const supabase = getSupabase();
     if (!supabase) return;
 
