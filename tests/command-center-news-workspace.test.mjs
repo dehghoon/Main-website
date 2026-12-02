@@ -85,7 +85,7 @@ test('ZIP uploader accepts exactly five ordered 1200px slides and one 1600x1200 
  entries['public/marketing/Dec02-ArchitAI/collage-final.jpg']=jpeg(1600,1200,9);
  const images=parser(zipSync(entries));
  assert.equal(images.length,6);
- assert.deepEqual(images.map(x=>x.at(-3)),[1,2,3,4,5,9]);
+ assert.deepEqual(Array.from(images,x=>x.at(-3)),[1,2,3,4,5,9]);
  delete entries['public/marketing/Dec02-ArchitAI/slide-05.jpg'];
  assert.throws(()=>parser(zipSync(entries)),/zip_requires_six_jpegs/);
  entries['public/marketing/Dec02-ArchitAI/slide-05.jpg']=jpeg(800,800,5);
