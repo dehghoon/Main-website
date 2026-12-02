@@ -20,7 +20,7 @@ export async function POST(request:Request){
  }
  if(b.action!=='finalize')throw Error('invalid_action');
  const {data:media,error}=await db.from('news_workspace_media').select('*').eq('id',assetId(b.mediaId)).eq('asset_id',id).single();if(error||!media)throw Error('invalid_media');
- if(media.status==='ready')return NextResponse.json({media},{headers:newsHeaders});
+ if(media.status==='ready'&&media.github_commit)return NextResponse.json({media},{headers:newsHeaders});
  const res=await fetch(media.public_url,{cache:'no-store',signal:AbortSignal.timeout(90000)});if(!res.ok||!res.body)throw Error('uploaded_file_unavailable');
  const limit=(media.kind==='image'?8:80)*1024*1024;
  const reader=res.body.getReader(),chunks:Uint8Array[]=[];let length=0;
@@ -29,6 +29,9 @@ export async function POST(request:Request){
  if(media.kind==='image'){const d=jpegDimensions(bytes);if(d.width!==(media.slot===5?1600:1200)||d.height!==1200)throw Error('image_requires_1200_square_or_1600_collage');}
  else if(!videoSignature(bytes))throw Error('real_mp4_required');
  const githubPath=`public/marketing/news/${id}/${media.id}.${media.kind==='image'?'jpg':'mp4'}`;
+ // Public delivery can work independently while a GitHub credential is repaired.
+ const {error:validated}=await db.from('news_workspace_media').update({status:'ready'}).eq('id',media.id);
+ if(validated)throw Error('upload_validation_save_failed');
  const sha=await commitNewsFiles([{path:githubPath,content:bytes.toString('base64')}]);
  const {data:saved,error:save}=await db.from('news_workspace_media').update({status:'ready',github_path:githubPath,github_commit:sha}).eq('id',media.id).select().single();if(save)throw Error('github_saved_finalize_again');
  return NextResponse.json({media:saved},{headers:newsHeaders});

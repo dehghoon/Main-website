@@ -9,11 +9,15 @@ export async function newsOwner(request:Request) {
 }
 export function assetId(value:unknown): string {if(typeof value!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value))throw Error('invalid_asset');return value;}
 export async function github(path:string, method='GET',body?:unknown) {
- const token=process.env.COMMAND_CENTER_GITHUB_WRITE_TOKEN?.trim()||process.env.GPT7_GITHUB_TOKEN?.trim()||process.env.WORKBOOK_GITHUB_TOKEN?.trim();
- if(!token)throw Error('github_media_token_missing');
- const r=await fetch('https://api.github.com/repos/dehghoon/Main-website'+path,{method,headers:{Authorization:`Bearer ${token}`,Accept:'application/vnd.github+json','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(90000)});
- if(!r.ok)throw Error(r.status===403?'github_media_write_denied':'github_media_request_failed');
- return r.status===204?{}:r.json();
+ const tokens=[process.env.COMMAND_CENTER_GITHUB_WRITE_TOKEN,process.env.GPT7_GITHUB_TOKEN,process.env.WORKBOOK_GITHUB_TOKEN].map(v=>v?.trim()).filter((v):v is string=>!!v);
+ if(!tokens.length)throw Error('github_media_token_missing');
+ for(const token of [...new Set(tokens)]){
+  const r=await fetch('https://api.github.com/repos/dehghoon/Main-website'+path,{method,headers:{Authorization:`Bearer ${token}`,Accept:'application/vnd.github+json','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(90000)});
+  if([401,403,404].includes(r.status))continue;
+  if(!r.ok)throw Error('github_media_request_failed');
+  return r.status===204?{}:r.json();
+ }
+ throw Error('github_media_write_denied');
 }
 export async function commitNewsFiles(files:{path:string;content:string}[]) {
  // Each upload has a unique immutable path. Rebase once if another upload advances main.
