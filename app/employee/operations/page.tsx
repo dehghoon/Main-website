@@ -14,7 +14,7 @@ export default function EmployeeOperations() {
     return () => subscription.unsubscribe();
   }, []);
   return <main style={{ padding: 20 }}><a href="/">← Linkoteq</a>
-    {!ready ? <p>Checking employee session…</p> : !token ? <p><a href="/customer-login?returnTo=%2Femployee%2Foperations">Employee Sign In</a></p>
+    {!ready ? <p>Checking employee session…</p> : !token ? <p><a href="/blog/login?returnTo=%2Femployee%2Foperations">Employee Sign In</a></p>
       : <OperationsWorkspace token={token} employee />}
   </main>;
 }

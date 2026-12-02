@@ -5,6 +5,8 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase-browser";
 
+import { resolveEmployeeReturn } from "@/lib/employee-return";
+
 const TIMESHEET_URL = "https://timesheet.linkoteq.com/";
 
 function mapAuthError(message: string) {
@@ -16,13 +18,6 @@ function mapAuthError(message: string) {
     return "Login failed. Check your email and password. If you have not confirmed your email, use Resend confirmation email.";
   }
   return message;
-}
-
-function safeReturnTo(value: string | null) {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\u0000-\u0020]/.test(value)) return null;
-  try { if (new URL(value, "https://www.linkoteq.com").origin !== "https://www.linkoteq.com") return null; } catch { return null; }
-  if (value.startsWith("/blog/login")) return "/";
-  return value;
 }
 
 export default function EmployeeWorkspacePage() {
@@ -41,7 +36,7 @@ export default function EmployeeWorkspacePage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const wantsTimesheet = params.get("next") === "timesheet";
-    const requestedReturnTo = safeReturnTo(params.get("returnTo"));
+    const requestedReturnTo = resolveEmployeeReturn(params.get("returnTo"), document.referrer, window.location.origin);
     setForTimesheet(wantsTimesheet);
     setReturnTo(requestedReturnTo);
 
@@ -55,7 +50,7 @@ export default function EmployeeWorkspacePage() {
       } else if (requestedReturnTo) {
         router.replace(requestedReturnTo);
       } else {
-        router.replace("/blog/dashboard");
+        router.replace("/");
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -89,7 +84,7 @@ export default function EmployeeWorkspacePage() {
       }
     }
 
-    router.push(requestedReturnTo ?? "/blog/dashboard");
+    router.push(requestedReturnTo ?? "/");
   }
 
   function confirmationRedirectUrl() {

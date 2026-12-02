@@ -35,8 +35,8 @@ export default function HeaderAuthBridge({ children }: { children: ReactNode }) 
         return;
       }
       const pathname = window.location.pathname;
-      if (pathname === "/blog/dashboard") router.replace("/blog/login");
-      else if (pathname.startsWith("/admin/")) window.location.assign("/blog/login");
+      if (pathname === "/blog/dashboard") router.replace(`/blog/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`);
+      else if (pathname.startsWith("/admin/")) window.location.assign(`/blog/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`);
     }
     header.addEventListener("linkoteq-signout", signOut);
     return () => {
