@@ -287,7 +287,6 @@ export default function OperationsWorkspace({ token, employee = false, previewSn
   const [snapshot, setSnapshot] = useState<Snapshot | null>(previewSnapshot ?? null);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState(employee ? (previewSnapshot?.tools[0]?.tool ?? "") : "3D Model");
-  const [toolSearch, setToolSearch] = useState("");
   const [marketing, setMarketing] = useState<"blog" | "news" | "video">("blog");
 
   useEffect(() => {
@@ -356,9 +355,8 @@ export default function OperationsWorkspace({ token, employee = false, previewSn
       {failed ? <p role="alert">سوابق مخزن در دسترس نیست. صفحه را دوباره بارگذاری کنید.</p> : !snapshot ? <p role="status">در حال خواندن سوابق ابزارها…</p> : <>
         {employee && tools.length === 0 && <p>هنوز دسترسی Operations برای ابزاری به شما اختصاص داده نشده است.</p>}
         <p className={styles.muted}>نمای شواهد مخزن تا <bdi>{snapshot.inspectedAt}</bdi>. مرحلهٔ برجسته محل شاهد ثبت‌شده را نشان می‌دهد. نتیجهٔ تست آزمایشی، تأیید مالک و آزمون محیط اصلی جداگانه ثبت می‌شوند.</p>
-        <label className={styles.toolSearch}>جستجوی ابزار<input type="search" value={toolSearch} onChange={e => setToolSearch(e.target.value)} placeholder="نام ابزار…" /></label>
         <div className={styles.toolPicker} aria-label="انتخاب ابزار">
-          {tools.filter(item => item.tool === selected || item.tool.toLowerCase().includes(toolSearch.toLowerCase())).map(item => <button key={item.tool} type="button" dir="ltr" aria-pressed={selected === item.tool} onClick={() => setSelected(item.tool)}>{item.tool}</button>)}
+          {tools.map(item => <button key={item.tool} type="button" dir="ltr" aria-pressed={selected === item.tool} onClick={() => setSelected(item.tool)}>{item.tool}</button>)}
         </div>
         {tool && evidence && <article className={styles.record}>
           <div className={styles.recordTop}><h3 dir="ltr">{tool.tool}</h3><a dir="ltr" href={`https://github.com/${tool.repository}`}>GitHub <ArrowUpRight size={15}/></a></div>
