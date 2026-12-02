@@ -23,8 +23,17 @@ export async function gh(repository: string, path: string, method = 'GET', body?
     headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
       ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
+  }).catch((error: Error) => {
+    if (error.name === 'TimeoutError' || error.name === 'AbortError') throw new MaintenanceError(504, 'github_timeout');
+    throw error;
   });
-  if (!response.ok) throw new MaintenanceError(response.status === 404 ? 404 : response.status === 422 || response.status === 409 ? 409 : 503, 'github_request_failed');
+  if (!response.ok) {
+    const rateLimited = response.status === 429 || (response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0');
+    const code = rateLimited ? 'github_rate_limited' : response.status === 401 ? 'github_token_invalid'
+      : response.status === 403 ? 'github_permission_denied' : response.status === 404 ? 'github_not_found' : 'github_request_failed';
+    console.warn('command-center-github-request-failed', JSON.stringify({ repository, method, status: response.status, code }));
+    throw new MaintenanceError(response.status === 404 ? 404 : response.status === 422 || response.status === 409 ? 409 : 503, code);
+  }
   return response.status === 204 ? null : response.json();
 }
 async function pages(repository: string, path: string, key?: string) {

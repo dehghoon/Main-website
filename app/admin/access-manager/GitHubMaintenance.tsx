@@ -1,9 +1,24 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { inventory, inspect } from '@/lib/command-center/github-maintenance';
 import styles from './operations.module.css';
 type Inventory = Awaited<ReturnType<typeof inventory>>;
 type Review = Awaited<ReturnType<typeof inspect>>;
+const errorText = (error: unknown) => {
+  const code = error instanceof Error ? error.message : '';
+  const messages: Record<string, string> = {
+    github_token_invalid: 'توکن گیت‌هاب نامعتبر یا منقضی شده است.',
+    github_permission_denied: 'توکن سرور مجوز این درخواست را ندارد؛ دسترسی مخزن و PR / Contents / Checks باید بررسی شود.',
+    github_rate_limited: 'محدودیت تعداد درخواست گیت‌هاب رسیده است؛ کمی بعد دوباره امتحان کنید.',
+    github_not_found: 'مخزن یا برنچ پیدا نشد یا توکن به آن دسترسی ندارد.',
+    github_timeout: 'پاسخ گیت‌هاب بیش از حد طول کشید؛ دوباره امتحان کنید.',
+    revision_changed_refresh_required: 'نسخهٔ برنچ تغییر کرده؛ دوباره ارزیابی کنید.',
+    github_write_not_configured: 'توکن نوشتن سرور تنظیم نشده است.',
+    forbidden: 'نشست مالک مجوز این درخواست را ندارد؛ دوباره وارد حساب شوید.',
+    unauthorized: 'نشست ورود منقضی شده؛ دوباره وارد حساب شوید.',
+  };
+  return messages[code] ?? 'درخواست انجام نشد؛ اتصال یا مجوز دسترسی را بررسی و دوباره امتحان کنید.';
+};
 const api = '/api/admin/access-manager/github-maintenance';
 const date = (value: string | null) => value ? new Date(value).toLocaleDateString('fa-IR', { timeZone: 'America/Toronto' }) : 'نامشخص';
 const recommendations: Record<string, string> = {
@@ -14,6 +29,7 @@ const recommendations: Record<string, string> = {
   'review-current-diff': 'تغییرات فعلی را بررسی کنید؛ عمر PR به‌تنهایی دلیل بستن یا مرج نیست.',
 };
 export default function GitHubMaintenance({ token, repository }: { token: string; repository?: string }) {
+  const feedback = useRef<HTMLDivElement>(null);
   const [repos, setRepos] = useState<string[]>([]);
   const [records, setRecords] = useState<Record<string, Inventory>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -25,6 +41,12 @@ export default function GitHubMaintenance({ token, repository }: { token: string
   const [confirmed, setConfirmed] = useState(false);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (busy || review || message) {
+      feedback.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      feedback.current?.focus({ preventScroll: true });
+    }
+  }, [busy, review, message]);
   const read = useCallback(async (query: URLSearchParams, signal?: AbortSignal) => {
     const response = await fetch(`${api}?${query}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal });
     const data = await response.json();
@@ -70,7 +92,7 @@ export default function GitHubMaintenance({ token, repository }: { token: string
       if (target.pr) params.set('pr', String(target.pr));
       if (target.branch) params.set('branch', target.branch);
       setReview(await read(params));
-    } catch { setMessage('بررسی کامل در دسترس نیست؛ اقدام تغییردهنده مسدود است.'); }
+    } catch (error) { setMessage(errorText(error)); }
     finally { setBusy(false); }
   }
   async function execute() {
@@ -85,7 +107,7 @@ export default function GitHubMaintenance({ token, repository }: { token: string
       if (!response.ok) throw new Error(result.error ?? 'failed');
       setMessage('اقدام با موفقیت در GitHub ثبت شد.'); setReview(null); setPendingAction(null);
       setRevision(v => v + 1);
-    } catch { setMessage('اقدام انجام نشد یا نتیجه تأیید نشد؛ وضعیت GitHub را دوباره بخوانید. تغییر نسخه، محدودیت دسترسی یا بررسی‌های لازم ممکن است مانع شده باشد.'); setConfirmed(false); }
+    } catch (error) { setMessage(errorText(error)); setConfirmed(false); }
     finally { setBusy(false); }
   }
   return <section className={styles.panel} aria-label={repository ? `وضعیت و پاک‌سازی ${repository}` : "وضعیت و پاک‌سازی مخزن‌ها"}>
@@ -93,27 +115,8 @@ export default function GitHubMaintenance({ token, repository }: { token: string
     <p>PR باز، برنچ باقی‌مانده و تغییرات نسبت به شاخهٔ اصلی. هیچ موردی خودکار بسته، حذف یا مرج نمی‌شود. قدیمی بودن و CI سبزِ گذشته به معنی بی‌نیازی یا امن بودن مرج نیست.</p>
     <button type="button" disabled={busy} onClick={() => { setMessage(''); setRevision(v => v + 1); }}>{repository ? 'به‌روزرسانی وضعیت این ابزار' : 'خواندن دوبارهٔ همهٔ مخزن‌ها'}</button>
     {!repository && <div className={styles.toolPicker}>{repos.map(repo => <button type="button" key={repo} disabled={busy} aria-pressed={selected === repo} onClick={() => { setSelected(repo); setReview(null); setPendingAction(null); }}><bdi>{repo.split('/')[1]}</bdi> · {records[repo] ? `${records[repo].complete ? '' : 'حداقل '}${records[repo].pullRequests.length} PR / ${records[repo].branches.filter(b => b.name !== records[repo].defaultBranch).length} برنچ فرعی` : errors[repo] ? 'دریافت ناموفق' : 'در حال خواندن…'}</button>)}</div>}
-    {message && <p role="status">{message}</p>}
-    {errors[selected] && <p role="alert">{errors[selected]}</p>}
-    {current && <>
-      <h3><bdi>{selected}</bdi></h3>
-      <p>شاخهٔ اصلی: <bdi>{current.defaultBranch}</bdi> · آخرین دریافت: {date(current.checkedAt)}</p>
-      {!current.complete && <p role="alert">فهرست ناقص است؛ تعدادها حداقل هستند و اقدام نیازمند بررسی کامل است.</p>}
-      {!current.writesConfigured && <p>دسترسی نوشتن سرور تنظیم نشده؛ بررسی‌ها فعال‌اند. بستن، حذف و مرج از داخل کامند سنتر تا تنظیم دسترسی نوشتن غیرفعال‌اند؛ لینک GitHub در دسترس است.</p>}
-      <h4>درخواست‌های ادغام باز · {current.pullRequests.length}</h4>
-      {current.pullRequests.length === 0 && <p>PR بازی در این دریافت نیست.</p>}
-      <ul>{current.pullRequests.map(pr => <li key={pr.number}>
-        <a href={pr.url}><bdi>#{pr.number} · {pr.title}</bdi></a> · آخرین فعالیت {date(pr.updatedAt)} · {pr.draft ? 'پیش‌نویس' : 'باز'} · <bdi>{pr.head} → {pr.base}</bdi>
-        {Date.now() - Date.parse(pr.updatedAt) > 30 * 86400000 && <strong> · بیش از ۳۰ روز بدون فعالیت؛ نیازمند بازبینی</strong>}
-        <button type="button" disabled={busy} onClick={() => void examine({ pr: pr.number })}>بررسی نسبت به نسخهٔ فعلی</button>
-      </li>)}</ul>
-      <p>برنچ باقی‌مانده با سرشاخهٔ ثبت‌شده در PR مرج‌شده: {current.mergedCandidatesComplete ? '' : 'حداقل '}{current.branches.filter(b => b.name !== current.defaultBranch && b.mergedHead).length} · کاندید بررسی برای حذف، با کنترل مجدد محافظت و PR باز.</p>
-      <h4>برنچ‌ها · {current.branches.length}</h4>
-      <ul>{current.branches.map(branch => <li key={branch.name}>
-        <a href={`https://github.com/${selected}/tree/${encodeURIComponent(branch.name)}`}><bdi>{branch.name}</bdi></a> · {branch.protected ? 'محافظت‌شده / حذف ممنوع' : branch.openPulls.length ? `${branch.openPulls.length} PR باز` : branch.mergedHead ? 'سرشاخه در PR مرج شده؛ کاندید ارزیابی حذف' : 'بدون PR باز؛ به معنی متروک بودن نیست'}
-        <button type="button" disabled={busy} onClick={() => void examine({ branch: branch.name })}>ارزیابی برنچ</button>
-      </li>)}</ul>
-    </>}
+    <div ref={feedback} tabIndex={-1} style={{ scrollMarginTop: 100 }} aria-live="polite">
+    {message && <p role="alert">{message}</p>}
     {busy && <p role="status">در حال بررسی وضعیت فعلی GitHub…</p>}
     {review && <section className={styles.next} aria-label="بازبینی مورد انتخاب‌شده">
       <h3><bdi>{review.pr ? `PR #${review.pr}` : review.branch}</bdi></h3>
@@ -143,5 +146,27 @@ export default function GitHubMaintenance({ token, repository }: { token: string
         <p>قبل از اجرا، سرشاخه و شاخهٔ اصلی دوباره بررسی می‌شوند؛ تغییر نسخه نیازمند بررسی مجدد است. GitHub نیز محدودیت‌های مخزن را اعمال می‌کند.</p>
       </div>}
     </section>}
+    </div>
+    {errors[selected] && <p role="alert">{errors[selected]}</p>}
+    {current && <>
+      <h3><bdi>{selected}</bdi></h3>
+      <p>شاخهٔ اصلی: <bdi>{current.defaultBranch}</bdi> · آخرین دریافت: {date(current.checkedAt)}</p>
+      {!current.complete && <p role="alert">فهرست ناقص است؛ تعدادها حداقل هستند و اقدام نیازمند بررسی کامل است.</p>}
+      {!current.writesConfigured && <p>دسترسی نوشتن سرور تنظیم نشده؛ بررسی‌ها فعال‌اند. بستن، حذف و مرج از داخل کامند سنتر تا تنظیم دسترسی نوشتن غیرفعال‌اند؛ لینک GitHub در دسترس است.</p>}
+      <h4>درخواست‌های ادغام باز · {current.pullRequests.length}</h4>
+      {current.pullRequests.length === 0 && <p>PR بازی در این دریافت نیست.</p>}
+      <ul>{current.pullRequests.map(pr => <li key={pr.number}>
+        <a href={pr.url}><bdi>#{pr.number} · {pr.title}</bdi></a> · آخرین فعالیت {date(pr.updatedAt)} · {pr.draft ? 'پیش‌نویس' : 'باز'} · <bdi>{pr.head} → {pr.base}</bdi>
+        {Date.now() - Date.parse(pr.updatedAt) > 30 * 86400000 && <strong> · بیش از ۳۰ روز بدون فعالیت؛ نیازمند بازبینی</strong>}
+        <button type="button" disabled={busy} onClick={() => void examine({ pr: pr.number })}>بررسی نسبت به نسخهٔ فعلی</button>
+      </li>)}</ul>
+      <p>برنچ باقی‌مانده با سرشاخهٔ ثبت‌شده در PR مرج‌شده: {current.mergedCandidatesComplete ? '' : 'حداقل '}{current.branches.filter(b => b.name !== current.defaultBranch && b.mergedHead).length} · کاندید بررسی برای حذف، با کنترل مجدد محافظت و PR باز.</p>
+      <h4>برنچ‌ها · {current.branches.length}</h4>
+      <ul>{current.branches.map(branch => <li key={branch.name}>
+        <a href={`https://github.com/${selected}/tree/${encodeURIComponent(branch.name)}`}><bdi>{branch.name}</bdi></a> · {branch.protected ? 'محافظت‌شده / حذف ممنوع' : branch.openPulls.length ? `${branch.openPulls.length} PR باز` : branch.mergedHead ? 'سرشاخه در PR مرج شده؛ کاندید ارزیابی حذف' : 'بدون PR باز؛ به معنی متروک بودن نیست'}
+        <button type="button" disabled={busy} onClick={() => void examine({ branch: branch.name })}>ارزیابی برنچ</button>
+      </li>)}</ul>
+    </>}
+
   </section>;
 }
