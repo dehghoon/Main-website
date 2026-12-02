@@ -285,7 +285,6 @@ const tabs = [
 export default function OperationsWorkspace({ token, employee = false }: { token: string; employee?: boolean }) {
   const [view, setView] = useState<View>(employee ? "tools" : "coordination");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [githubRepositories, setGithubRepositories] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState(employee ? "" : "3D Model");
   const [marketing, setMarketing] = useState<"blog" | "news" | "video">("blog");
@@ -301,7 +300,6 @@ export default function OperationsWorkspace({ token, employee = false }: { token
       const data = await response.json();
       if (!controller.signal.aborted) {
         setSnapshot(data.snapshot);
-        setGithubRepositories(data.githubRepositories ?? []);
         if (employee) setSelected(data.snapshot.tools[0]?.tool ?? "");
       }
     }).catch(() => {
@@ -321,7 +319,7 @@ export default function OperationsWorkspace({ token, employee = false }: { token
     </header>
 
     <nav className={styles.tabs} aria-label="نماهای محیط کاری">
-      {tabs.filter(tab => !employee || tab.id === "tools" || tab.id === "github").map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
+      {tabs.filter(tab => !employee || tab.id === "tools").map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
         <Icon size={18} aria-hidden="true" />{label}
       </button>)}
     </nav>
@@ -398,7 +396,7 @@ export default function OperationsWorkspace({ token, employee = false }: { token
             {evidence.statusPath && <a href={`https://github.com/${tool.repository}/blob/main/${evidence.statusPath}`}>پروندهٔ وضعیت یا تحویل</a>}
           </div>
           {selected === "Structural Labeling" && <p><a href="/structural-labeling">باز کردن محیط لیبلینگ</a> · <a href="/structural-labeling/regionkit">RegionKit — لیبلینگ دستی</a> · <a href="https://github.com/Linko-teq/linkoteq-structural-detection">مخزن دریافت GPT-7</a></p>}
-          {(!employee || githubRepositories.includes(tool.repository)) && <>
+          {!employee && <>
           <GitHubProgress key={tool.tool} token={token} tool={tool.tool} />
           <GitHubMaintenance key={tool.repository} token={token} repository={tool.repository} />
           </>}
@@ -406,7 +404,7 @@ export default function OperationsWorkspace({ token, employee = false }: { token
       </>}
     </div>}
 
-    {view === "github" && <GitHubMaintenance token={token} />}
+    {!employee && view === "github" && <GitHubMaintenance token={token} />}
 
     {view === "marketing" && <div className={styles.panel}>
       <div className={styles.title}><Megaphone aria-hidden="true" /><h2>گردش‌کار بازاریابی <bdi>GPT-8</bdi></h2></div>

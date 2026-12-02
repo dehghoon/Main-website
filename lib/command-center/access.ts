@@ -3,10 +3,10 @@ import { additionalDevelopmentTools } from './development-tools';
 import { requireAuthenticatedUser } from '../structural-labeling/server';
 
 export const operationTools = [...snapshot.tools, ...additionalDevelopmentTools];
-export const accessRepositories = [...new Set([...operationTools.map(t => t.repository), snapshot.coreRepository, 'Linko-teq/linkoteq-structural-detection', 'dehghoon/2D-Analysis'])];
-export const githubLevels = ['none', 'read', 'review', 'maintain', 'merge'] as const;
+export const accessRepositories = ['Linko-teq/linkoteq-drawing-reconstruction', 'Linko-teq/linkoteq-structural-detection'];
 export type Grant = { scope: 'github' | 'operations'; resource: string; level: number };
 export function grantLevel(grants: Grant[], scope: Grant['scope'], resource: string) {
+  if (scope === 'github') return 0; // Employees use their own GitHub account and native repository roles.
   return grants.find(g => g.scope === scope && g.resource === resource)?.level ?? 0;
 }
 export function requiredGithubLevel(action: string) {
@@ -22,7 +22,7 @@ export async function commandCenterAccess(authorization: string | null) {
   // RPC reads the current trusted employee role and grants, never signup metadata/JWT role.
   const { data, error } = await context.supabase.rpc('command_center_my_grants');
   if (error) throw new Error('access_storage_unavailable');
-  return { ...context, owner: false, grants: (data ?? []) as Grant[] };
+  return { ...context, owner: false, grants: ((data ?? []) as Grant[]).filter(g => g.scope === 'operations') };
 }
 export function assertScope(access: {owner: boolean; grants: Grant[]}, scope: Grant['scope'], resource: string, level = 1) {
   if (!access.owner && grantLevel(access.grants, scope, resource) < level) throw new Error('forbidden');

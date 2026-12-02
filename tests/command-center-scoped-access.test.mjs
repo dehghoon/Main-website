@@ -17,7 +17,8 @@ vm.runInNewContext(ts.transpileModule(src, {compilerOptions:{module:ts.ModuleKin
 const { assertScope, commandCenterAccess, requiredGithubLevel } = context.exports;
 test('scope and resource isolation, cumulative levels and revocation', () => {
   const access = {owner:false,grants:[{scope:'github',resource:'owner/a',level:2},{scope:'operations',resource:'A',level:1}]};
-  assertScope(access,'github','owner/a',2);
+  assert.throws(()=>assertScope(access,'github','owner/a',2),/forbidden/);
+  assertScope({owner:true,grants:[]},'github','owner/a',4);
   assertScope(access,'operations','A');
   for(const args of [['github','owner/b'],['operations','B'],['github','owner/a',3],['operations','owner/a']]) assert.throws(()=>assertScope(access,...args),/forbidden/);
   access.grants=[];
@@ -31,7 +32,8 @@ test('fresh database grants authorize; editable metadata and missing storage nev
   assert.equal(access.owner,false);
   assert.throws(()=>assertScope(access,'github','owner/a'),/forbidden/);
   rows=[{scope:'github',resource:'owner/a',level:1}];
-  access=await commandCenterAccess('Bearer sample'); assertScope(access,'github','owner/a');
+  access=await commandCenterAccess('Bearer sample'); assert.throws(()=>assertScope(access,'github','owner/a'),/forbidden/);
+  assert.equal(access.grants.length,0);
   rpcError={message:'offline'}; await assert.rejects(commandCenterAccess('Bearer sample'),/access_storage_unavailable/); rpcError=null;
   user={email:'dehghani.pmp@gmail.com',email_confirmed_at:null}; await assert.rejects(commandCenterAccess('Bearer sample'),/forbidden/);
 });
@@ -64,6 +66,14 @@ test('database grants enforce owner-only writes, self-read, atomic audit and rev
   await setUser(1);
   await db.query(`select public.command_center_manage_grant('employee@example.com','github','dehghoon/Main-website',0)`);
   await setUser(2); assert.equal((await db.query('select * from public.command_center_my_grants()')).rows.length,0);
+  await setUser(1);
+  await db.query(`select public.command_center_manage_grant('employee@example.com','github','dehghoon/Main-website',2)`);
+  await db.exec(fs.readFileSync('supabase/migrations/20261202040358_native_employee_github_access.sql','utf8'));
+  await assert.rejects(db.query(`select public.command_center_manage_grant('employee@example.com','github','dehghoon/Main-website',2)`),/invalid_grant/);
+  assert.equal((await db.query('select count(*)::int as n from public.command_center_employee_grants')).rows[0].n,0);
+  await db.query(`select public.command_center_manage_grant('employee@example.com','operations','3D Model',1)`);
+  await setUser(2);
+  assert.equal((await db.query('select * from public.command_center_my_grants()')).rows[0].scope,'operations');
   await db.close();
 });
 
@@ -71,21 +81,33 @@ test('native access refuses insufficient admin rights and unsupported personal r
   const route = fs.readFileSync('app/api/admin/access-manager/native-github/route.ts','utf8');
   let admin = false, ownerType = 'User', configured = true;
   const writes=[];
-  const c={exports:{},AbortSignal, console:{info(){}}, process:{env:{GPT7_GITHUB_TOKEN:'test-placeholder'}},
+  const c={exports:{},AbortSignal, console:{info(){}}, process:{env:{LINKOTEQ_ORG_GITHUB_TOKEN:'test-placeholder'}},
     require(name){
       if(name==='next/server') return {NextResponse:{json:(body,options)=>({body,...options})}};
       if(name.includes('command-center/server')) return {requireCommandCenterOwner:async()=>({user:{id:'owner'},supabase:{rpc:async()=>({data:[{email:'employee@example.com',userId:'employee'}]})}}),commandCenterError:()=>({error:'forbidden',status:403})};
-      if(name.includes('command-center/access')) return {accessRepositories:['owner/repo']};
+      if(name.includes('command-center/access')) return {accessRepositories:context.exports.accessRepositories};
       throw Error(name);
     },
     async fetch(url,options){if(options.method){writes.push(options.method);return {ok:true,status:201};}return {ok:true,json:async()=>({owner:{type:ownerType},permissions:{admin}})};}
   };
   vm.runInNewContext(ts.transpileModule(route,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,c);
-  const call=body=>c.exports.POST({headers:{get:()=> 'Bearer test'},json:async()=>({email:'employee@example.com',username:'employee',repository:'owner/repo',role:'push',confirmed:true,...body})});
+  const call=body=>c.exports.POST({headers:{get:()=> 'Bearer test'},json:async()=>({email:'employee@example.com',username:'employee',repository:'Linko-teq/linkoteq-drawing-reconstruction',role:'push',confirmed:true,...body})});
   let result=await call({});assert.equal(result.body.error,'native_github_repository_admin_required');assert.equal(writes.length,0);
+  result=await call({repository:'dehghoon/Main-website'});assert.equal(result.status,400);assert.equal(writes.length,0);
   admin=true;result=await call({role:'pull'});assert.equal(result.body.error,'organization_required_for_granular_roles');assert.equal(writes.length,0);
   result=await call({confirmed:false});assert.equal(result.status,400);assert.equal(writes.length,0);
-  result=await call({username:'owner'});assert.equal(result.status,400);assert.equal(writes.length,0);
-  result=await call({});assert.equal(result.body.state,'invitation_pending');assert.deepEqual(writes,['PUT']);
-  c.process.env={};result=await call({});assert.equal(result.body.error,'native_github_admin_not_configured');assert.equal(writes.length,1);
+  result=await call({username:'Linko-teq'});assert.equal(result.status,400);assert.equal(writes.length,0);
+  ownerType='Organization';
+  for(const role of ['pull','triage','push','maintain','admin','none']) {
+    result=await call({role});assert.equal(result.body.state,'invitation_pending');
+  }
+  assert.deepEqual(writes,['PUT','PUT','PUT','PUT','PUT','DELETE']);
+  c.process.env={};result=await call({});assert.equal(result.body.error,'native_github_admin_not_configured');assert.equal(writes.length,6);
+});
+
+
+test('native repository allowlist contains exactly the two organization tools', () => {
+  assert.deepEqual(Array.from(context.exports.accessRepositories), [
+    'Linko-teq/linkoteq-drawing-reconstruction', 'Linko-teq/linkoteq-structural-detection',
+  ]);
 });
