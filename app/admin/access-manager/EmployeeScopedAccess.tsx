@@ -11,7 +11,7 @@ export default function EmployeeScopedAccess({ token, preview }: { token: string
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [username, setUsername] = useState('');
-  const [repo, setRepo] = useState('');
+  const [repo, setRepo] = useState(preview?.repositories[0] ?? '');
   const [role, setRole] = useState('push');
   const [confirmed, setConfirmed] = useState(false);
   const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
@@ -61,7 +61,7 @@ export default function EmployeeScopedAccess({ token, preview }: { token: string
       {data.tools.map(tool => <label key={tool} style={{ display: 'block', marginBlock: 10 }}><input type="checkbox" disabled={busy} checked={employee.grants.some(g => g.scope === 'operations' && g.resource === tool && g.level > 0)} onChange={e => void change('operations', tool, e.target.checked ? 1 : 0)} /> <bdi>{tool}</bdi></label>)}
       <h4>دسترسی مستقیم در GitHub</h4>
       <p>نام کاربری GitHub همین کارمند را پس از تطبیق هویت وارد کنید و نقش را برای هر مخزن جداگانه اعمال کنید. کارمند با حساب خودش در GitHub کار می‌کند. دعوت جدید نیازمند پذیرش اوست. برای مخزن عمومی، حذف همکاری مانع مشاهدهٔ عمومی نیست.</p>
-      {!data.nativeConfigured && <p role="alert">اتصال مدیریت کاربران GitHub هنوز تنظیم نشده؛ تغییر مستقیم غیرفعال است. دسترسی Operations مستقل است.</p>}
+      {!data.nativeConfigured && <p role="alert">{preview ? 'تغییر واقعی نقش GitHub در این نمونه غیرفعال است؛ اتصال سایت اصلی از این دادهٔ نمونه نتیجه‌گیری نمی‌شود.' : 'اتصال مدیریت کاربران GitHub هنوز تنظیم نشده؛ تغییر مستقیم غیرفعال است. دسترسی Operations مستقل است.'}</p>}
       <label>GitHub username <input value={username} onChange={e => { setUsername(e.target.value); setConfirmed(false); }} /></label>
       <label>مخزن <select value={repo} onChange={e => { setRepo(e.target.value); setConfirmed(false); }}>{data.repositories.map(r => <option key={r}>{r}</option>)}</select></label>
       <label>نقش مستقیم <select value={role} onChange={e => { setRole(e.target.value); setConfirmed(false); }}>
