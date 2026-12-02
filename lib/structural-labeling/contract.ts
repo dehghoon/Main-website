@@ -1,5 +1,5 @@
 export const MANUAL_LABELING_CONTRACT = {
-  repository: "dehghoon/linkoteq-structural-detection",
+  repository: "Linko-teq/linkoteq-structural-detection",
   activationCommit: "755c50aad8ab791d456e106eaa098f7cd415720e",
   contractPath: "contracts/manual-labeling-intake-v0.2.md",
   annotationSpecPath: "contracts/annotation-spec-v0.3.md",

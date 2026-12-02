@@ -20,7 +20,7 @@ function requireEnv(name: string): string {
 function config() {
   return {
     token: requireEnv("GPT7_GITHUB_TOKEN"),
-    owner: process.env.GPT7_GITHUB_OWNER?.trim() || "dehghoon",
+    owner: process.env.GPT7_GITHUB_OWNER?.trim() || "Linko-teq",
     repo: process.env.GPT7_GITHUB_REPO?.trim() || "linkoteq-structural-detection",
     branch: process.env.GPT7_GITHUB_BRANCH?.trim() || "main",
     apiBase: "https://api.github.com",

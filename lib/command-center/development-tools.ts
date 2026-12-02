@@ -10,7 +10,7 @@ export const additionalDevelopmentTools = [
   },
   {
     tool: "PDF to Model",
-    repository: "dehghoon/linkoteq-drawing-reconstruction",
+    repository: "Linko-teq/linkoteq-drawing-reconstruction",
     commit: null,
     evidencePath: null,
     currentCore: "Runtime schema not verified",

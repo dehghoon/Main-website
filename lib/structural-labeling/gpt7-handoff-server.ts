@@ -273,7 +273,7 @@ export async function prepareGpt7Handoff(
   }
 
   const token = requireEnv("GPT7_GITHUB_TOKEN");
-  const owner = process.env.GPT7_GITHUB_OWNER?.trim() || "dehghoon";
+  const owner = process.env.GPT7_GITHUB_OWNER?.trim() || "Linko-teq";
   const repo =
     process.env.GPT7_GITHUB_REPO?.trim() || "linkoteq-structural-detection";
   const branch = process.env.GPT7_GITHUB_BRANCH?.trim() || "main";
