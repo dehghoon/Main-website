@@ -282,30 +282,35 @@ const tabs = [
   { id: "github", label: "وضعیت و پاک‌سازی GitHub", icon: GitPullRequest },
 ] as const;
 
-export default function OperationsWorkspace({ token }: { token: string }) {
-  const [view, setView] = useState<View>("coordination");
+export default function OperationsWorkspace({ token, employee = false }: { token: string; employee?: boolean }) {
+  const [view, setView] = useState<View>(employee ? "tools" : "coordination");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [githubRepositories, setGithubRepositories] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
-  const [selected, setSelected] = useState("3D Model");
+  const [selected, setSelected] = useState(employee ? "" : "3D Model");
   const [marketing, setMarketing] = useState<"blog" | "news" | "video">("blog");
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/admin/access-manager/core", {
+    fetch(employee ? "/api/admin/access-manager/operations" : "/api/admin/access-manager/core", {
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal,
       cache: "no-store",
     }).then(async response => {
       if (!response.ok) throw new Error("Evidence unavailable");
       const data = await response.json();
-      if (!controller.signal.aborted) setSnapshot(data.snapshot);
+      if (!controller.signal.aborted) {
+        setSnapshot(data.snapshot);
+        setGithubRepositories(data.githubRepositories ?? []);
+        if (employee) setSelected(data.snapshot.tools[0]?.tool ?? "");
+      }
     }).catch(() => {
       if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, [token]);
+  }, [token, employee]);
 
-  const tools = [...(snapshot?.tools ?? []), ...additionalDevelopmentTools];
+  const tools = [...(snapshot?.tools ?? []), ...(employee ? [] : additionalDevelopmentTools)];
   const tool = tools.find(item => item.tool === selected);
   const evidence = toolEvidence[selected];
   return <section className={styles.workspace} dir="rtl" lang="fa" aria-label="محیط کاری لینکوتک">
@@ -316,7 +321,7 @@ export default function OperationsWorkspace({ token }: { token: string }) {
     </header>
 
     <nav className={styles.tabs} aria-label="نماهای محیط کاری">
-      {tabs.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
+      {tabs.filter(tab => !employee || tab.id === "tools" || tab.id === "github").map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
         <Icon size={18} aria-hidden="true" />{label}
       </button>)}
     </nav>
@@ -349,6 +354,7 @@ export default function OperationsWorkspace({ token }: { token: string }) {
     {view === "tools" && <div className={styles.panel}>
       <div className={styles.title}><Boxes aria-hidden="true" /><h2>مراحل توسعهٔ ابزارها</h2></div>
       {failed ? <p role="alert">سوابق مخزن در دسترس نیست. صفحه را دوباره بارگذاری کنید.</p> : !snapshot ? <p role="status">در حال خواندن سوابق ابزارها…</p> : <>
+        {employee && tools.length === 0 && <p>هنوز دسترسی Operations برای ابزاری به شما اختصاص داده نشده است.</p>}
         <p className={styles.muted}>نمای شواهد مخزن تا <bdi>{snapshot.inspectedAt}</bdi>. مرحلهٔ برجسته محل شاهد ثبت‌شده را نشان می‌دهد. نتیجهٔ تست آزمایشی، تأیید مالک و آزمون محیط اصلی جداگانه ثبت می‌شوند.</p>
         <div className={styles.toolPicker} aria-label="انتخاب ابزار">
           {tools.map(item => <button key={item.tool} type="button" dir="ltr" aria-pressed={selected === item.tool} onClick={() => setSelected(item.tool)}>{item.tool}</button>)}
@@ -367,7 +373,7 @@ export default function OperationsWorkspace({ token }: { token: string }) {
           )}</ol> : <ol className={styles.flow}>{steps.map(([agent, name], index) => <li key={name} data-evidence={evidence.stage === index}>
             <span className={styles.agent} dir="ltr">{agent}</span><strong>{name}</strong><small>{evidence.stage === index ? "شاهد ثبت‌شده" : "نیازمند بررسی این مرحله"}</small>
           </li>)}</ol>}
-          {drawingStages[selected] && <section aria-label="اتصال لیبلینگ و PDF to Model" className={styles.next}>
+          {!employee && drawingStages[selected] && <section aria-label="اتصال لیبلینگ و PDF to Model" className={styles.next}>
             <strong>اتصال مشترک لیبلینگ و PDF to Model</strong>
             <p>لیبلینگ دستی → تأیید مالک → پذیرش مستقل GPT-7 → دیتاست → آموزش و ارزیابی → نسخهٔ تأییدشدهٔ تشخیص → شواهد تشخیص → بازسازی GPT-6</p>
             <p>پردازش هر PDF: آماده‌سازی صفحه در GPT-6 → ارسال صفحه و درخواست تشخیص به GPT-7 → تشخیص با مدل تأییدشده → بازگشت شواهد به GPT-6 → بازسازی هندسه.</p>
@@ -392,8 +398,10 @@ export default function OperationsWorkspace({ token }: { token: string }) {
             {evidence.statusPath && <a href={`https://github.com/${tool.repository}/blob/main/${evidence.statusPath}`}>پروندهٔ وضعیت یا تحویل</a>}
           </div>
           {selected === "Structural Labeling" && <p><a href="/structural-labeling">باز کردن محیط لیبلینگ</a> · <a href="/structural-labeling/regionkit">RegionKit — لیبلینگ دستی</a> · <a href="https://github.com/dehghoon/linkoteq-structural-detection">مخزن دریافت GPT-7</a></p>}
+          {(!employee || githubRepositories.includes(tool.repository)) && <>
           <GitHubProgress key={tool.tool} token={token} tool={tool.tool} />
           <GitHubMaintenance key={tool.repository} token={token} repository={tool.repository} />
+          </>}
         </article>}
       </>}
     </div>}

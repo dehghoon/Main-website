@@ -3,6 +3,7 @@ import { ENGINEERING_TOOLS } from "../../../lib/tool-access/catalog";
 import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import AccessRequestsPanel from "../../owner/access-requests/AccessRequestsPanel";
+import EmployeeScopedAccess from "./EmployeeScopedAccess";
 import CommandCenter from "./CommandCenter";
 import styles from "./operations.module.css";
 type Survey = { id:string; created_at:string; full_name:string|null; company_name:string|null; email:string|null; phone:string|null; response:unknown };
@@ -152,6 +153,7 @@ export default function AccessManager() {
  <button type="button" onClick={()=>void loadCatalog()}>Refresh permission catalog</button>
  {catalogMessage&&<p role="alert">{catalogMessage}</p>}
  {section==="Employees"&&<><h3>Employee access requests</h3><AccessRequestsPanel />
+ <EmployeeScopedAccess token={token} />
  <h3>Owner permission grant / revoke</h3><p>Uses the existing audited platform permission function. Only registered employee accounts and active catalog permissions are eligible.</p>
  <label>Employee email <input type="email" value={grantEmail} onChange={e=>setGrantEmail(e.target.value)} placeholder="employee@example.com"/></label>
  <label>Permission <select value={grantPermission} onChange={e=>setGrantPermission(e.target.value)}><option value="">Choose permission</option>{catalog.map(p=><option key={p.permission} value={p.permission}>{p.area}: {p.label}</option>)}</select></label>
