@@ -8,10 +8,6 @@ export async function GET(request: NextRequest) {
   try {
     const ctx = await commandCenterAccess(request.headers.get('authorization'));
     const tools = operationTools.filter(t => ctx.owner || grantLevel(ctx.grants, 'operations', t.tool) > 0);
-    return NextResponse.json({ snapshot: { inspectedAt: snapshot.inspectedAt, latestAvailableVersion: snapshot.latestAvailableVersion, tools }, owner: ctx.owner,
-      githubRepositories: accessList(ctx) }, { headers });
+    return NextResponse.json({ snapshot: { inspectedAt: snapshot.inspectedAt, latestAvailableVersion: snapshot.latestAvailableVersion, tools }, owner: ctx.owner }, { headers });
   } catch (error) { const e = commandCenterError(error); return NextResponse.json({ error: e.error }, { status: e.status, headers }); }
-}
-function accessList(ctx: {owner: boolean; grants: {scope: string;resource: string;level:number}[]}) {
-  return ctx.grants.filter(g => g.scope === 'github' && g.level > 0).map(g => g.resource);
 }
