@@ -1,5 +1,6 @@
+import { commandCenterAccess, assertScope } from '@/lib/command-center/access';
 import { NextRequest, NextResponse } from "next/server";
-import { commandCenterError, requireCommandCenterOwner } from "@/lib/command-center/server";
+import { commandCenterError } from "@/lib/command-center/server";
 import { additionalDevelopmentTools } from "@/lib/command-center/development-tools";
 import snapshot from "@/lib/command-center/repository-snapshot.json";
 
@@ -24,10 +25,11 @@ async function github(path: string) {
 
 export async function GET(request: NextRequest) {
   try {
-    await requireCommandCenterOwner(request.headers.get("authorization"));
+    const access = await commandCenterAccess(request.headers.get("authorization"));
     const tool = registry.find(item => item.tool === request.nextUrl.searchParams.get("tool"));
     if (!tool) return NextResponse.json({ error: "Unknown tool" }, { status: 400, headers: responseHeaders });
 
+    assertScope(access, 'github', tool.repository);
     const query = new URLSearchParams({ per_page: "1" });
     if ("activityPath" in tool && tool.activityPath) query.set("path", tool.activityPath);
     const commits = await github(`${tool.repository}/commits?${query}`);

@@ -15,6 +15,7 @@ const EMPLOYEE_TIMESHEET_URL = "/blog/login?next=timesheet";
 type SessionUser = {
   email?: string | null;
   user_metadata?: Record<string, unknown> | null;
+  app_metadata?: Record<string, unknown> | null;
 };
 
 function displayNameFor(user: SessionUser | null | undefined) {
@@ -29,6 +30,7 @@ function displayNameFor(user: SessionUser | null | undefined) {
 }
 
 export default function SiteHeader() {
+  const [employeeOperations, setEmployeeOperations] = useState(false);
   const [commandCenter,setCommandCenter]=useState(false);
   const [employeeSignedIn, setEmployeeSignedIn] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -44,6 +46,7 @@ export default function SiteHeader() {
 
     const applyUser = (user: SessionUser | null | undefined) => {
       setCommandCenter(false);
+      setEmployeeOperations(user?.app_metadata?.role === "employee" || user?.app_metadata?.user_type === "employee");
       setEmployeeSignedIn(Boolean(user));
       setEmployeeName(displayNameFor(user));
     };
@@ -91,6 +94,7 @@ export default function SiteHeader() {
               <a href="/about">About Linko</a>
               <a href={EMPLOYEE_TIMESHEET_URL}><Clock3 size={16} /> Team Timesheet</a>
               {commandCenter&&<a href="/admin/access-manager">Command Center</a>}
+              {employeeOperations&&<a href="/employee/operations">Employee Operations</a>}
             </div>
           </div>
           <a href="/pricing">Pricing</a>
@@ -124,6 +128,7 @@ export default function SiteHeader() {
         <span className="mobileGroupLabel">Engineering software</span>
         {engineeringTools.map((tool) => <a key={tool.id} href={tool.href} onClick={() => setMobileOpen(false)}>{tool.name}<span className="toolStatus">{tool.status}</span></a>)}
         {commandCenter&&<a href="/admin/access-manager" onClick={()=>setMobileOpen(false)}>Command Center</a>}
+        {employeeOperations&&<a href="/employee/operations" onClick={()=>setMobileOpen(false)}>Employee Operations</a>}
         <span className="mobileGroupLabel">Explore</span>
         <a href="/blog" onClick={() => setMobileOpen(false)}>Blog</a>
         <a href="/knowledge/documentation" onClick={() => setMobileOpen(false)}>Documentation</a>

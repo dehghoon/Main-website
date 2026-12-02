@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { inventory, inspect } from '@/lib/command-center/github-maintenance';
 import styles from './operations.module.css';
-type Inventory = Awaited<ReturnType<typeof inventory>>;
+type Inventory = Awaited<ReturnType<typeof inventory>> & { accessLevel?: number };
 type Review = Awaited<ReturnType<typeof inspect>>;
 const errorText = (error: unknown) => {
   const code = error instanceof Error ? error.message : '';
@@ -133,9 +133,9 @@ export default function GitHubMaintenance({ token, repository }: { token: string
       {!review.pr && !review.canDelete && <p>حذف غیرفعال: برنچ محافظت‌شده، دارای PR باز، دارای تغییر ادغام‌نشده یا شواهد ناقص است.</p>}
       <div className={styles.toolPicker}>
         {review.pr ? <>
-          <button type="button" disabled={busy || !current?.writesConfigured} onClick={() => { setPendingAction('close-pr'); setConfirmed(false); }}>بستن PR پس از بررسی</button>
-          <button type="button" disabled={busy || !current?.writesConfigured || !review.canMerge} onClick={() => { setPendingAction('merge-pr'); setConfirmed(false); }}>مرج PR به شاخهٔ اصلی</button>
-        </> : <button type="button" disabled={busy || !current?.writesConfigured || !review.canDelete} onClick={() => { setPendingAction('delete-branch'); setConfirmed(false); }}>حذف همین برنچ</button>}
+          <button type="button" disabled={busy || !current?.writesConfigured || (current.accessLevel ?? 4) < 3} onClick={() => { setPendingAction('close-pr'); setConfirmed(false); }}>بستن PR پس از بررسی</button>
+          <button type="button" disabled={busy || !current?.writesConfigured || !review.canMerge || (current?.accessLevel ?? 4) < 4} onClick={() => { setPendingAction('merge-pr'); setConfirmed(false); }}>مرج PR به شاخهٔ اصلی</button>
+        </> : <button type="button" disabled={busy || !current?.writesConfigured || !review.canDelete || (current?.accessLevel ?? 4) < 3} onClick={() => { setPendingAction('delete-branch'); setConfirmed(false); }}>حذف همین برنچ</button>}
       </div>
       {pendingAction && <div>
         <p>اقدام انتخاب‌شده: {pendingAction === 'close-pr' ? 'بستن PR؛ برنچ حذف نمی‌شود' : pendingAction === 'delete-branch' ? 'حذف برنچ؛ کامیت‌های تاریخچه بازنویسی نمی‌شوند' : 'مرج تغییرات بازبینی‌شده به شاخهٔ اصلی؛ ممکن است انتشار خودکار شروع شود'}</p>
@@ -153,18 +153,19 @@ export default function GitHubMaintenance({ token, repository }: { token: string
       <p>شاخهٔ اصلی: <bdi>{current.defaultBranch}</bdi> · آخرین دریافت: {date(current.checkedAt)}</p>
       {!current.complete && <p role="alert">فهرست ناقص است؛ تعدادها حداقل هستند و اقدام نیازمند بررسی کامل است.</p>}
       {!current.writesConfigured && <p>دسترسی نوشتن سرور تنظیم نشده؛ بررسی‌ها فعال‌اند. بستن، حذف و مرج از داخل کامند سنتر تا تنظیم دسترسی نوشتن غیرفعال‌اند؛ لینک GitHub در دسترس است.</p>}
+      {current.accessLevel === 1 && <p>سطح شما فقط مشاهده است؛ ارزیابی و اقدام نیاز به مجوز بالاتر مالک دارد.</p>}
       <h4>درخواست‌های ادغام باز · {current.pullRequests.length}</h4>
       {current.pullRequests.length === 0 && <p>PR بازی در این دریافت نیست.</p>}
       <ul>{current.pullRequests.map(pr => <li key={pr.number}>
         <a href={pr.url}><bdi>#{pr.number} · {pr.title}</bdi></a> · آخرین فعالیت {date(pr.updatedAt)} · {pr.draft ? 'پیش‌نویس' : 'باز'} · <bdi>{pr.head} → {pr.base}</bdi>
         {Date.now() - Date.parse(pr.updatedAt) > 30 * 86400000 && <strong> · بیش از ۳۰ روز بدون فعالیت؛ نیازمند بازبینی</strong>}
-        <button type="button" disabled={busy} onClick={() => void examine({ pr: pr.number })}>بررسی نسبت به نسخهٔ فعلی</button>
+        <button type="button" disabled={busy || (current.accessLevel ?? 4) < 2} onClick={() => void examine({ pr: pr.number })}>بررسی نسبت به نسخهٔ فعلی</button>
       </li>)}</ul>
       <p>برنچ باقی‌مانده با سرشاخهٔ ثبت‌شده در PR مرج‌شده: {current.mergedCandidatesComplete ? '' : 'حداقل '}{current.branches.filter(b => b.name !== current.defaultBranch && b.mergedHead).length} · کاندید بررسی برای حذف، با کنترل مجدد محافظت و PR باز.</p>
       <h4>برنچ‌ها · {current.branches.length}</h4>
       <ul>{current.branches.map(branch => <li key={branch.name}>
         <a href={`https://github.com/${selected}/tree/${encodeURIComponent(branch.name)}`}><bdi>{branch.name}</bdi></a> · {branch.protected ? 'محافظت‌شده / حذف ممنوع' : branch.openPulls.length ? `${branch.openPulls.length} PR باز` : branch.mergedHead ? 'سرشاخه در PR مرج شده؛ کاندید ارزیابی حذف' : 'بدون PR باز؛ به معنی متروک بودن نیست'}
-        <button type="button" disabled={busy} onClick={() => void examine({ branch: branch.name })}>ارزیابی برنچ</button>
+        <button type="button" disabled={busy || (current.accessLevel ?? 4) < 2} onClick={() => void examine({ branch: branch.name })}>ارزیابی برنچ</button>
       </li>)}</ul>
     </>}
 
