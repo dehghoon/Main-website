@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {createRequire} from 'node:module';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import ts from 'typescript';
+const require=createRequire(import.meta.url);
+const c={exports:{},require(name){if(name.endsWith('.css'))return {default:new Proxy({},{get:(_,p)=>String(p)})};if(name.includes('supabase-browser'))return {};return require(name);}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('app/owner/access-requests/AccessRequestsPanel.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,c);
+const request={request_id:'test',user_id:'test',employee_email:'employee@example.com',status:'pending',requested_at:'2026-12-01T18:00:00Z',reviewed_at:null,review_note:null,permissions:['existing.permission']};
+const catalog=[{permission:'requested.permission',area:'Test',label:'Requested permission',description:'Requested only'},{permission:'existing.permission',area:'Test',label:'Existing permission',description:null}];
+const render=()=>renderToStaticMarkup(React.createElement(c.exports.default,{preview:{requests:[request],catalog}}));
+test('collapsed request retains every catalog permission, checkbox and original review action',()=>{
+ const html=render();
+ for(const text of ['Requested permission','Existing permission','Approve Selected Access','Reject Request','Review note','Search email','Pending','Approved','Rejected'])assert.ok(html.includes(text),text);
+ assert.equal((html.match(/type="checkbox"/g)??[]).length,catalog.length);
+ assert.ok(html.includes('<details'));
+ assert.ok(!html.includes('checked=""'));
+});

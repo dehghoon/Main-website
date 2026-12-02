@@ -17,7 +17,7 @@ type Tool = {
   targetCore: string;
   evidencePath: string | null;
 };
-type Snapshot = { inspectedAt: string; latestAvailableVersion: string; tools: Tool[] };
+export type Snapshot = { inspectedAt: string; latestAvailableVersion: string; tools: Tool[] };
 type View = "coordination" | "tools" | "marketing" | "github";
 
 const steps = [
@@ -282,14 +282,15 @@ const tabs = [
   { id: "github", label: "وضعیت و پاک‌سازی GitHub", icon: GitPullRequest },
 ] as const;
 
-export default function OperationsWorkspace({ token, employee = false }: { token: string; employee?: boolean }) {
+export default function OperationsWorkspace({ token, employee = false, previewSnapshot }: { token: string; employee?: boolean; previewSnapshot?: Snapshot }) {
   const [view, setView] = useState<View>(employee ? "tools" : "coordination");
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(previewSnapshot ?? null);
   const [failed, setFailed] = useState(false);
-  const [selected, setSelected] = useState(employee ? "" : "3D Model");
+  const [selected, setSelected] = useState(employee ? (previewSnapshot?.tools[0]?.tool ?? "") : "3D Model");
   const [marketing, setMarketing] = useState<"blog" | "news" | "video">("blog");
 
   useEffect(() => {
+    if (previewSnapshot) return;
     const controller = new AbortController();
     fetch(employee ? "/api/admin/access-manager/operations" : "/api/admin/access-manager/core", {
       headers: { Authorization: `Bearer ${token}` },
@@ -306,7 +307,7 @@ export default function OperationsWorkspace({ token, employee = false }: { token
       if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, [token, employee]);
+  }, [token, employee, previewSnapshot]);
 
   const tools = [...(snapshot?.tools ?? []), ...(employee ? [] : additionalDevelopmentTools)];
   const tool = tools.find(item => item.tool === selected);
@@ -330,7 +331,7 @@ export default function OperationsWorkspace({ token, employee = false }: { token
         <div className={styles.orchestrator}><b dir="ltr">GPT-4</b><div><strong>هماهنگ‌کننده</strong>
           <p>وابستگی‌ها و نسخهٔ Core را تطبیق می‌دهد، مسئول مرحلهٔ بعد را مشخص می‌کند و شواهد تست، امنیت و استقرار را جداگانه بررسی می‌کند.</p></div></div>
         <ol className={styles.flow}>{steps.map(([agent, name, output]) => <li key={name}>
-          <span className={styles.agent} dir="ltr">{agent}</span><strong>{name}</strong><small>{output}</small>
+          <span className={styles.agent} dir="ltr">{agent}</span><strong>{name}</strong><details className={styles.stepDetails}><summary>جزئیات مرحله</summary><p>{output}</p></details>
         </li>)}</ol>
         <div className={styles.aux}>
           <p><b dir="ltr">GPT-6 → GPT-7 → GPT-6 → GPT-3</b><br />آماده‌سازی صفحه و درخواست تشخیص → تشخیص عناصر → بازسازی و اعتبارسنجی هندسه → اتصال به برنامه</p>
@@ -384,7 +385,7 @@ export default function OperationsWorkspace({ token, employee = false }: { token
             <button type="button" onClick={() => setSelected(selected === "Structural Labeling" ? "PDF to Model" : "Structural Labeling")}>نمایش همین اتصال در مسیر {selected === "Structural Labeling" ? "PDF to Model" : "Structural Labeling"}</button>
             <small>وضعیت بر پایهٔ بررسی مخازن در ۱ دسامبر ۲۰۲۶ است؛ تأیید قرارداد به معنی آماده‌بودن اجرای تولید نیست.</small>
           </section>}
-          <p>{evidence.observation}</p>
+          <p className={styles.observation}>{evidence.observation}</p>
           <dl className={styles.facts}>
             <div><dt>مرز فعلی Core</dt><dd dir="ltr">{tool.currentCore}</dd></div>
             <div><dt>هدف مهاجرت</dt><dd dir="ltr">{tool.targetCore}</dd></div>
@@ -396,7 +397,7 @@ export default function OperationsWorkspace({ token, employee = false }: { token
             {evidence.statusPath && <a href={`https://github.com/${tool.repository}/blob/main/${evidence.statusPath}`}>پروندهٔ وضعیت یا تحویل</a>}
           </div>
           {selected === "Structural Labeling" && <p><a href="/structural-labeling">باز کردن محیط لیبلینگ</a> · <a href="/structural-labeling/regionkit">RegionKit — لیبلینگ دستی</a> · <a href="https://github.com/Linko-teq/linkoteq-structural-detection">مخزن دریافت GPT-7</a></p>}
-          {!employee && <>
+          {!employee && !previewSnapshot && <>
           <GitHubProgress key={tool.tool} token={token} tool={tool.tool} />
           <GitHubMaintenance key={tool.repository} token={token} repository={tool.repository} />
           </>}
@@ -404,7 +405,7 @@ export default function OperationsWorkspace({ token, employee = false }: { token
       </>}
     </div>}
 
-    {!employee && view === "github" && <GitHubMaintenance token={token} />}
+    {!employee && view === "github" && (previewSnapshot ? <div className={styles.panel}><h2>وضعیت و پاک‌سازی GitHub</h2><p>این بخش و همهٔ دکمه‌های مدیریت آن در نسخهٔ واقعی حفظ شده‌اند. داده‌ها و عملیات واقعی فقط پس از ورود مالک در دسترس‌اند.</p><a href="/admin/access-manager">باز کردن نسخهٔ کامل با ورود مالک</a></div> : <GitHubMaintenance token={token} />)}
 
     {view === "marketing" && <div className={styles.panel}>
       <div className={styles.title}><Megaphone aria-hidden="true" /><h2>گردش‌کار بازاریابی <bdi>GPT-8</bdi></h2></div>
@@ -415,11 +416,11 @@ export default function OperationsWorkspace({ token, employee = false }: { token
       </div>
       {marketing === "blog" && <>
         <ol className={styles.flow}>{["پیش‌نویس · دوشنبه و چهارشنبه ۹ صبح تورنتو", "بازبینی و انتشار دستی توسط مالک", "صف شبکه‌های اجتماعی · سه ساعت پس از انتشار", "Windsor.ai · بررسی نتیجه و لینک هر شبکه"].map(item => <li key={item}>{item}</li>)}</ol>
-        <div dir="ltr" lang="en" className={styles.report}><BlogReports token={token}/></div>
+        <div dir="ltr" lang="en" className={styles.report}>{previewSnapshot ? <p>گزارش‌های واقعی پس از ورود مالک بارگذاری می‌شوند؛ این بخش حفظ شده است.</p> : <BlogReports token={token}/>}</div>
       </>}
       {marketing === "news" && <>
         <ol className={styles.flow}>{["خبر و منبع اولیه", "پیش‌نویس کپشن و طرح تصویر", "بازبینی و دستور انتشار مالک", "ثبت لینک پست و ویدیو"].map(item => <li key={item}>{item}</li>)}</ol>
-        <div dir="ltr" lang="en" className={styles.report}><NewsReports token={token}/></div>
+        <div dir="ltr" lang="en" className={styles.report}>{previewSnapshot ? <p>گزارش‌های واقعی پس از ورود مالک بارگذاری می‌شوند؛ این بخش حفظ شده است.</p> : <NewsReports token={token}/>}</div>
       </>}
       {marketing === "video" && <>
         <ol className={styles.flow}>{["انتخاب موضوع و تهیهٔ سناریو", "تحویل سناریو به Muse / Google Flow", "بازبینی پیش‌نمایش", "ثبت لینک خروجی یا آموزش"].map(item => <li key={item}>{item}</li>)}</ol>

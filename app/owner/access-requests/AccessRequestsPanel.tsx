@@ -1,16 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import styles from "./requests.module.css";
 import { getSupabase } from "../../../lib/supabase-browser";
 
-type CatalogPermission = {
+export type CatalogPermission = {
   permission: string;
   area: string;
   label: string;
   description: string | null;
 };
 
-type AccessRequest = {
+export type AccessRequest = {
   request_id: string;
   user_id: string;
   employee_email: string;
@@ -31,17 +32,22 @@ async function accessToken() {
   return token;
 }
 
-export default function AccessRequestsPanel() {
-  const [requests, setRequests] = useState<AccessRequest[]>([]);
-  const [catalog, setCatalog] = useState<CatalogPermission[]>([]);
+type PreviewData = { requests: AccessRequest[]; catalog: CatalogPermission[] };
+
+export default function AccessRequestsPanel({ preview }: { preview?: PreviewData } = {}) {
+  const [requests, setRequests] = useState<AccessRequest[]>(preview?.requests ?? []);
+  const [catalog, setCatalog] = useState<CatalogPermission[]>(preview?.catalog ?? []);
   const [selected, setSelected] = useState<Record<string, string[]>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("pending");
   const [message, setMessage] = useState("");
 
   const load = useCallback(async () => {
     try {
       setMessage("");
+      if (preview) return;
       const token = await accessToken();
       const response = await fetch("/api/access-requests", {
         headers: { Authorization: `Bearer ${token}` },
@@ -53,7 +59,7 @@ export default function AccessRequestsPanel() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Request failed");
     }
-  }, []);
+  }, [preview]);
 
   useEffect(() => {
     void load();
@@ -82,13 +88,18 @@ export default function AccessRequestsPanel() {
     try {
       setBusy(requestId);
       setMessage("");
-      const token = await accessToken();
       const permissions = approve ? selected[requestId] ?? [] : [];
 
       if (approve && permissions.length === 0) {
         throw new Error("Select at least one permission before approval");
       }
 
+      if (preview) {
+        setRequests(current => current.map(request => request.request_id === requestId ? { ...request, status: approve ? "approved" : "rejected", permissions, review_note: notes[requestId] ?? "" } : request));
+        setMessage("Preview only — no real permission was changed.");
+        return;
+      }
+      const token = await accessToken();
       const response = await fetch("/api/access-requests", {
         method: "POST",
         headers: {
@@ -113,11 +124,16 @@ export default function AccessRequestsPanel() {
     }
   }
 
-  const pending = requests.filter((request) => request.status === "pending");
-  const reviewed = requests.filter((request) => request.status !== "pending");
+  const matches = (request: AccessRequest) => request.employee_email.toLowerCase().includes(search.trim().toLowerCase());
+  const pending = requests.filter((request) => status === "pending" && request.status === "pending" && matches(request));
+  const reviewed = requests.filter((request) => request.status === status && status !== "pending" && matches(request));
 
   return (
-    <section>
+    <section className={styles.shell}>
+      <div className={styles.toolbar}>
+        <nav aria-label="Request status">{[["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"]].map(([value, label]) => <button type="button" key={value} aria-pressed={status === value} onClick={() => setStatus(value)}>{label} ({requests.filter(r => r.status === value).length})</button>)}</nav>
+        <label>Search email<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="name@example.com" /></label>
+      </div>
       {message && (
         <div
           role="status"
@@ -134,7 +150,7 @@ export default function AccessRequestsPanel() {
       )}
 
       <div style={{ display: "grid", gap: 18 }}>
-        {pending.length === 0 ? (
+        {status !== "pending" ? null : pending.length === 0 ? (
           <div
             style={{
               padding: 22,
@@ -146,7 +162,7 @@ export default function AccessRequestsPanel() {
           </div>
         ) : (
           pending.map((request) => (
-            <article
+            <details
               key={request.request_id}
               style={{
                 padding: 22,
@@ -155,12 +171,12 @@ export default function AccessRequestsPanel() {
                 background: "#fff",
               }}
             >
-              <div style={{ marginBottom: 18 }}>
+              <summary className={styles.requestSummary}>
                 <strong style={{ fontSize: 18 }}>{request.employee_email}</strong>
                 <div style={{ color: "#64748b", marginTop: 4 }}>
                   Requested {new Date(request.requested_at).toLocaleString()}
                 </div>
-              </div>
+              </summary>
 
               <div style={{ display: "grid", gap: 16 }}>
                 {catalogByArea.map(([area, permissions]) => (
@@ -216,6 +232,7 @@ export default function AccessRequestsPanel() {
                 ))}
               </div>
 
+              <details className={styles.note}><summary>Review note</summary>
               <label
                 style={{
                   display: "grid",
@@ -224,7 +241,7 @@ export default function AccessRequestsPanel() {
                   fontWeight: 700,
                 }}
               >
-                Review note
+                <span className={styles.srOnly}>Review note</span>
                 <textarea
                   value={notes[request.request_id] ?? ""}
                   onChange={(event) =>
@@ -242,7 +259,7 @@ export default function AccessRequestsPanel() {
                     font: "inherit",
                   }}
                 />
-              </label>
+              </label></details>
 
               <div
                 style={{
@@ -269,13 +286,13 @@ export default function AccessRequestsPanel() {
                   Reject Request
                 </button>
               </div>
-            </article>
+            </details>
           ))
         )}
       </div>
 
       {reviewed.length > 0 && (
-        <details style={{ marginTop: 28 }}>
+        <details open style={{ marginTop: 28 }}>
           <summary style={{ cursor: "pointer", fontWeight: 800 }}>
             Reviewed requests ({reviewed.length})
           </summary>
