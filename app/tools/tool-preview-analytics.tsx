@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { trackToolFunnel } from "@/lib/tool-funnel-analytics";
 import { toolRequestPath, type PublicTool } from "@/lib/tool-discovery";
+import { ENGINEERING_TOOLS } from "@/lib/tool-access/catalog";
 import { useInternalToolsAccess } from "../components/header-auth-bridge";
 import styles from "./tools.module.css";
 
@@ -27,9 +28,12 @@ export default function ToolPreviewAnalytics({
     trackToolFunnel("tool_preview_view", toolKey, accessType);
   }, [toolKey, accessType]);
 
-  const launchLabel = internalLabel ?? (toolKey === "3d_model" ? "Open 3D Model" : undefined);
-  if (internalTools && url && launchLabel) {
-    return <a className="primaryButton" href={url}>{launchLabel}</a>;
+  const launchLabel = internalLabel ?? (toolKey === "3d_model" ? "Open 3D Model" : `Open ${ENGINEERING_TOOLS.find(tool => tool.key === toolKey)?.name ?? "tool"}`);
+  if (internalTools && url) {
+    return <>
+      <a className="primaryButton" href={url}>{launchLabel}</a>
+      <p className={styles.note}>Internal access — no Trial or Beta request is required.</p>
+    </>;
   }
 
   return (
