@@ -50,7 +50,7 @@ function githubConfig() {
 
   return {
     token,
-    owner: process.env.GPT7_GITHUB_OWNER?.trim() || "dehghoon",
+    owner: process.env.GPT7_GITHUB_OWNER?.trim() || "Linko-teq",
     repo: process.env.GPT7_GITHUB_REPO?.trim() || "linkoteq-structural-detection",
     branch: process.env.GPT7_GITHUB_BRANCH?.trim() || "main",
   };

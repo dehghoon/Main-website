@@ -33,7 +33,7 @@ const steps = [
 
 const detectionHandoff = {
   id: "structural-detection-evidence-v0.2",
-  contract: "https://github.com/dehghoon/linkoteq-structural-detection/blob/main/contracts/structural-detection-evidence-v0.2.md",
+  contract: "https://github.com/Linko-teq/linkoteq-structural-detection/blob/main/contracts/structural-detection-evidence-v0.2.md",
   status: "قرارداد v0.2 فعال و مرز تحویل بررسی شده؛ آموزش، آداپتور اجرا و آزمون سرتاسری در انتظار",
   stage: ["GPT-7 → GPT-6", "نقطهٔ اتصال مشترک: تحویل شواهد تشخیص به PDF to Model", "قرارداد فعال؛ اتصال عملیاتی کامل نیست"] as const,
 } as const;
@@ -380,9 +380,9 @@ export default function OperationsWorkspace({ token, employee = false }: { token
             <p>{detectionHandoff.status}</p>
             <p>در PDF to Model، دریافت و اعتبارسنجی شواهد پیش از تطبیق و بازسازی هندسه انجام می‌شود. برچسب دستی مستقیماً مدل سه‌بعدی نمی‌سازد؛ آموزش نیز برای هر PDF جدید تکرار نمی‌شود.</p>
             <a href={detectionHandoff.contract}>قرارداد مشترک StructuralDetectionEvidence v0.2</a>
-            <p><a href="https://github.com/dehghoon/linkoteq-drawing-reconstruction/blob/main/docs/UPLOAD_TO_3D_CONTRACT.md">قرارداد درخواست GPT-6 به GPT-7</a> · <a href="https://github.com/dehghoon/linkoteq-drawing-reconstruction/blob/main/docs/RECONSTRUCTION_SPEC.md">مشخصات بازسازی و قرارداد فعال v0.2</a></p>
+            <p><a href="https://github.com/Linko-teq/linkoteq-drawing-reconstruction/blob/main/docs/UPLOAD_TO_3D_CONTRACT.md">قرارداد درخواست GPT-6 به GPT-7</a> · <a href="https://github.com/Linko-teq/linkoteq-drawing-reconstruction/blob/main/docs/RECONSTRUCTION_SPEC.md">مشخصات بازسازی و قرارداد فعال v0.2</a></p>
             <small>سند Upload to 3D هنوز ارجاع تاریخی v0.1 دارد؛ کلاس‌های فعال ستون، تیر و دیوار از قرارداد v0.2 پیروی می‌کنند.</small>
-            <p><a href="https://github.com/dehghoon/linkoteq-structural-detection/blob/main/project-status.json">وضعیت فرستنده GPT-7</a> · <a href="https://github.com/dehghoon/linkoteq-drawing-reconstruction/blob/main/project-status.json">وضعیت گیرنده GPT-6</a></p>
+            <p><a href="https://github.com/Linko-teq/linkoteq-structural-detection/blob/main/project-status.json">وضعیت فرستنده GPT-7</a> · <a href="https://github.com/Linko-teq/linkoteq-drawing-reconstruction/blob/main/project-status.json">وضعیت گیرنده GPT-6</a></p>
             <button type="button" onClick={() => setSelected(selected === "Structural Labeling" ? "PDF to Model" : "Structural Labeling")}>نمایش همین اتصال در مسیر {selected === "Structural Labeling" ? "PDF to Model" : "Structural Labeling"}</button>
             <small>وضعیت بر پایهٔ بررسی مخازن در ۱ دسامبر ۲۰۲۶ است؛ تأیید قرارداد به معنی آماده‌بودن اجرای تولید نیست.</small>
           </section>}
@@ -397,7 +397,7 @@ export default function OperationsWorkspace({ token, employee = false }: { token
             {tool.commit && tool.evidencePath && <a href={`https://github.com/${tool.repository}/blob/${tool.commit}/${tool.evidencePath}`}>شاهد کد · <bdi>{tool.commit.slice(0, 7)}</bdi></a>}
             {evidence.statusPath && <a href={`https://github.com/${tool.repository}/blob/main/${evidence.statusPath}`}>پروندهٔ وضعیت یا تحویل</a>}
           </div>
-          {selected === "Structural Labeling" && <p><a href="/structural-labeling">باز کردن محیط لیبلینگ</a> · <a href="/structural-labeling/regionkit">RegionKit — لیبلینگ دستی</a> · <a href="https://github.com/dehghoon/linkoteq-structural-detection">مخزن دریافت GPT-7</a></p>}
+          {selected === "Structural Labeling" && <p><a href="/structural-labeling">باز کردن محیط لیبلینگ</a> · <a href="/structural-labeling/regionkit">RegionKit — لیبلینگ دستی</a> · <a href="https://github.com/Linko-teq/linkoteq-structural-detection">مخزن دریافت GPT-7</a></p>}
           {(!employee || githubRepositories.includes(tool.repository)) && <>
           <GitHubProgress key={tool.tool} token={token} tool={tool.tool} />
           <GitHubMaintenance key={tool.repository} token={token} repository={tool.repository} />

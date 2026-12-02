@@ -3,7 +3,7 @@ import { additionalDevelopmentTools } from './development-tools';
 import { requireAuthenticatedUser } from '../structural-labeling/server';
 
 export const operationTools = [...snapshot.tools, ...additionalDevelopmentTools];
-export const accessRepositories = [...new Set([...operationTools.map(t => t.repository), snapshot.coreRepository, 'dehghoon/linkoteq-structural-detection', 'dehghoon/2D-Analysis'])];
+export const accessRepositories = [...new Set([...operationTools.map(t => t.repository), snapshot.coreRepository, 'Linko-teq/linkoteq-structural-detection', 'dehghoon/2D-Analysis'])];
 export const githubLevels = ['none', 'read', 'review', 'maintain', 'merge'] as const;
 export type Grant = { scope: 'github' | 'operations'; resource: string; level: number };
 export function grantLevel(grants: Grant[], scope: Grant['scope'], resource: string) {

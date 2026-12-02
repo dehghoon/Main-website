@@ -4,7 +4,7 @@ import { allowedActions, recommendation, type ReviewEvidence } from './github-ma
 
 export const maintenanceRepositories = [...new Set([
   ...snapshot.tools.map(t => t.repository), ...additionalDevelopmentTools.map(t => t.repository),
-  snapshot.coreRepository, 'dehghoon/linkoteq-structural-detection', 'dehghoon/2D-Analysis',
+  snapshot.coreRepository, 'Linko-teq/linkoteq-structural-detection', 'dehghoon/2D-Analysis',
 ])];
 export class MaintenanceError extends Error {
   constructor(public status: number, message: string) { super(message); }
