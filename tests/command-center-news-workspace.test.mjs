@@ -27,7 +27,7 @@ test('JPEG dimensions come from bytes; fake extensions and invalid video headers
 });
 test('manual publication cannot retry an uncertain send and never accepts request-supplied destinations',()=>{
  const edge=read('supabase/functions/news-manual-publish/index.ts');
- assert.match(edge,/authorization'\)!==`Bearer \$\{key\}`/);
+ assert.match(edge,/authorization!==`Bearer \$\{key\}`/);assert.match(edge,/method:'HEAD'/);
  assert.match(edge,/job.status!=='draft'/);
  assert.match(edge,/eq\('status','draft'\)\.eq\('updated_at',job.updated_at\)/);
  assert.match(edge,/status:'unknown'/);
