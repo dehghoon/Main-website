@@ -5,6 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import AccessRequestsPanel from "../../owner/access-requests/AccessRequestsPanel";
 import EmployeeScopedAccess from "./EmployeeScopedAccess";
 import CommandCenter from "./CommandCenter";
+import OperationsWorkspace from "./OperationsWorkspace";
 import styles from "./operations.module.css";
 type Survey = { id:string; created_at:string; full_name:string|null; company_name:string|null; email:string|null; phone:string|null; response:unknown };
 type Result = {responses:Survey[];total:number;page:number};
@@ -13,6 +14,7 @@ export default function AccessManager() {
  const [section,setSection]=useState<(typeof sections)[number]>("Operations");
  const [state,setState]=useState<"loading"|"denied"|"allowed"|"error">("loading");
  const [token,setToken]=useState("");
+ const [owner,setOwner]=useState(false);
  const [data,setData]=useState<Result|null>(null);
  const [page,setPage]=useState(0);
  const [error,setError]=useState("");
@@ -78,23 +80,36 @@ export default function AccessManager() {
   finally{setTrialBusy(false);}
  }
 
- useEffect(()=>{let live=true;async function check(){
+ useEffect(()=>{
+  let live=true,revision=0;
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if(!url||!key){if(live)setState("error");return;}
-  const auth=createClient(url,key);const {data:{session}}=await auth.auth.getSession();
-  if(!session){if(live)setState("denied");return;}
-  // The server validates the JWT and verified admin identity; never authorize using a client-side email check.
-  const response=await fetch("/api/admin/access-manager/me",{headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});
-  if(!live)return;
-  if(response.status===401||response.status===403){setState("denied");return;}
-  if(!response.ok){setState("error");return;}
-  setToken(session.access_token);setState("allowed");
- }void check();return()=>{live=false}},[]);
- useEffect(()=>{if(state!=="allowed"||!token||section!=="Customer Discovery")return;let live=true;
+  if(!url||!key){setState("error");return;}
+  const auth=createClient(url,key);
+  async function check(session:{access_token:string}|null){
+   if(!live)return;
+   const current=++revision;setState("loading");setToken("");setOwner(false);
+   if(!session){if(live)setState("denied");return;}
+   try{
+    // Identity and current scoped grants are always checked by the server.
+    const response=await fetch("/api/admin/access-manager/me",{headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});
+    if(!live||current!==revision)return;
+    if(response.status===401||response.status===403){setState("denied");return;}
+    if(!response.ok)throw Error("access_unavailable");
+    const access=await response.json();if(!live||current!==revision)return;
+    if(!['owner','employee'].includes(access.role))throw Error("access_unavailable");
+    setOwner(access.role==='owner');setToken(session.access_token);setState("allowed");
+   }catch{if(live&&current===revision)setState("error");}
+  }
+  const {data:listener}=auth.auth.onAuthStateChange((_event,session)=>{void check(session);});
+  void auth.auth.getSession().then(({data})=>check(data.session)).catch(()=>{if(live)setState("error");});
+  return()=>{live=false;++revision;listener.subscription.unsubscribe();};
+ },[]);
+
+ useEffect(()=>{if(state!=="allowed"||!owner||!token||section!=="Customer Discovery")return;let live=true;
   async function load(){const response=await fetch("/api/admin/customer-discovery?page="+page,{headers:{Authorization:"Bearer "+token},cache:"no-store"});
   if(!live)return;if(!response.ok){setError("Unable to load survey responses.");return;}setData(await response.json());setError("");}
   void load();return()=>{live=false};
- },[state,token,page,section]);
+ },[state,owner,token,page,section]);
  async function changePlatformPermission(enabled:boolean) {
   if(!token||!grantEmail||!grantPermission)return;
   setGrantBusy(true);setGrantMessage("");
@@ -138,10 +153,11 @@ export default function AccessManager() {
  }
  return <main className="authShell" style={{padding:"32px 16px"}}><section className="authCard" style={{maxWidth:1240,width:"100%"}}>
  <a href="/">← Linkoteq</a>{!(state==="allowed"&&section==="Operations")&&<><span className="eyebrow">Administration</span><h1>Linkoteq Command Center</h1></>}
- {state==="loading"&&<p role="status">Checking administrator access…</p>}
+ {state==="loading"&&<p role="status">Checking Command Center access…</p>}
  {state==="denied"&&<p role="alert">You don't have access to this page. <a href="/customer-login">Sign in</a></p>}
  {state==="error"&&<p role="alert">Unable to verify access. Please try again later.</p>}
- {state==="allowed"&&<><nav aria-label="Command Center sections" className={styles.mainNav}>
+ {state==="allowed"&&!owner&&<OperationsWorkspace token={token} employee />}
+ {state==="allowed"&&owner&&<><nav aria-label="Command Center sections" className={styles.mainNav}>
  {["Operations",...sections.filter(s=>s!=="Operations")].map(s=><button key={s} type="button" aria-pressed={section===s} onClick={()=>{setSection(s as (typeof sections)[number]);setGrantPermission("");setGrantMessage("");if(s==="Employees")void loadLabeling();if(s==="Employees"||s==="Timesheet"||s==="Weblog")void loadCatalog();if(s==="Timesheet")void loadTimesheet();if(s==="Pro Rewards")void loadRewards();if(s==="Beta Access")void loadToolRequests();}}>{s}</button>)}</nav>
  {(["Owner Approval Inbox","Structural Core","Operations"] as string[]).includes(section)?<CommandCenter token={token} section={section} onAccess={s=>{setSection(s as (typeof sections)[number]);if(s==="Beta Access")void loadToolRequests();if(s==="Pro Rewards")void loadRewards();if(s==="Employees"){void loadCatalog();void loadLabeling();}}}/>:section==="Customer Discovery"?<section><h2>Customer Discovery responses</h2>{error&&<p role="alert">{error}</p>}
  <p>{data?.total??0} submissions</p>{data?.responses.map(item=><article key={item.id} style={{border:"1px solid #ccd8e0",borderRadius:12,padding:16,margin:"12px 0",overflowWrap:"anywhere"}}>
