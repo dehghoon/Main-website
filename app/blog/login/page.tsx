@@ -22,6 +22,7 @@ function mapAuthError(message: string) {
 
 export default function EmployeeWorkspacePage() {
   const router = useRouter();
+  const [checkingSession, setCheckingSession] = useState(true);
   const [forTimesheet, setForTimesheet] = useState(false);
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -41,18 +42,21 @@ export default function EmployeeWorkspacePage() {
     setReturnTo(requestedReturnTo);
 
     const supabase = getSupabase();
-    if (!supabase) return;
+    if (!supabase) { setCheckingSession(false); return; }
 
-    void supabase.auth.getSession().then(({ data }) => {
-      if (!data.session) return;
+    void supabase.auth.getSession().then(async ({ data, error }) => {
+      if (error) { setCheckingSession(false); setMessage("Could not check your sign-in session. Please try again."); return; }
+      if (!data.session) { setCheckingSession(false); return; }
       if (wantsTimesheet) {
-        void continueToDestination(true, requestedReturnTo);
+        try { await continueToDestination(true, requestedReturnTo); }
+        catch { setMessage("Could not connect to Timesheet. Please try again."); }
+        finally { setCheckingSession(false); }
       } else if (requestedReturnTo) {
         router.replace(requestedReturnTo);
       } else {
         router.replace("/");
       }
-    });
+    }).catch(() => { setCheckingSession(false); setMessage("Could not check your sign-in session. Please try again."); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
@@ -198,6 +202,7 @@ export default function EmployeeWorkspacePage() {
             : "One employee identity for Linkoteq internal tools. Employee authorization is managed separately from signup."}
         </p>
 
+        {checkingSession ? <p role="status">Checking your existing session…</p> : <>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, margin: "18px 0" }}>
           {(["login", "signup"] as const).map((item) => (
             <button
@@ -253,6 +258,7 @@ export default function EmployeeWorkspacePage() {
           </div>
         )}
 
+        </>}
         {message && <div className="authStatus">{message}</div>}
 
         <p style={{ marginTop: 20 }}>

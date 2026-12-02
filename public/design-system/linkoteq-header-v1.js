@@ -3,6 +3,7 @@
 if(customElements.get("linkoteq-header"))return;
 const base="https://linkoteq.com";
 const accountOrigin = "https://www.linkoteq.com";
+const timesheetEntry = ([base, accountOrigin].includes(window.location.origin) ? window.location.origin : accountOrigin) + "/blog/login?next=timesheet";
 const scriptOrigin = new URL(document.currentScript?.src || accountOrigin).origin;
 const assetOrigin = scriptOrigin === base ? accountOrigin : scriptOrigin;
 const logoUrl = assetOrigin + "/linkoteq-engineering-technology-20261126.svg";
@@ -43,7 +44,7 @@ const contactLinks = [
 ];
 const aboutLinks = [
  ["About Linko", base + "/about"],
- ["Team Timesheet", "https://timesheet.linkoteq.com/"],
+ ["Team Timesheet", timesheetEntry],
 ];
 const knowledgeLinks = [
  ["News & Updates", accountOrigin + "/news"],
