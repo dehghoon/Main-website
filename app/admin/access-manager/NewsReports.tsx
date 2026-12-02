@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import NewsWorkspace, {type WorkspaceReport} from "./NewsWorkspace";
 
 type Publication = { platform: string; status: string; caption: string | null; external_post_url: string | null };
-type Report = {
+type Report = WorkspaceReport & {
   id: string;
   title: string;
   subtitle: string | null;
@@ -48,7 +49,7 @@ export default function NewsReports({ token }: { token: string }) {
     const controller = new AbortController();
     async function load() {
       setStatus("loading");
-      setReports([]);
+
       try {
         const response = await fetch("/api/admin/access-manager/news", {
           headers: { Authorization: `Bearer ${token}` },
@@ -71,7 +72,7 @@ export default function NewsReports({ token }: { token: string }) {
   }, [token, revision]);
 
   return <section aria-labelledby="news-reports-title" style={{ marginBottom: 24 }}>
-    <h3 id="news-reports-title">AI engineering news</h3>
+    <h3 id="news-reports-title">اخبار فناوری لینکو تک</h3>
     <p>Recent reports saved by the existing news workflow. Times are shown in Toronto time.</p>
     <button type="button" disabled={status === "loading"} onClick={() => setRevision(value => value + 1)}>Refresh reports</button>
     {status === "loading" && <p role="status">Loading reports…</p>}
@@ -96,10 +97,7 @@ export default function NewsReports({ token }: { token: string }) {
             {publication.caption && <p style={{ whiteSpace: "pre-wrap" }}>{publication.caption}</p>}
           </details>;
         })}
-        {Boolean(report.creative_brief) && <details>
-          <summary>Saved creative brief</summary>
-          <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(report.creative_brief, null, 2)}</pre>
-        </details>}
+        {!publishedOnly && <NewsWorkspace report={report} token={token} onRefresh={() => setRevision(value => value + 1)} />}
       </article>;
     })}
   </section>;
