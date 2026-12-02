@@ -30,7 +30,7 @@ test('manual publication cannot retry an uncertain send and never accepts reques
  const edge=read('supabase/functions/news-manual-publish/index.ts');
  assert.match(edge,/authorization!==`Bearer \$\{key\}`/);assert.match(edge,/method:'HEAD'/);
  assert.match(edge,/job.status!=='draft'/);
- assert.match(edge,/eq\('status','draft'\)\.eq\('updated_at',job.updated_at\)/);
+ assert.match(edge,/eq\('updated_at',job.updated_at\)/);assert.match(edge,/provider_state->>phase/);
  assert.match(edge,/status:'unknown'/);
  assert.doesNotMatch(edge,/b\.account|b\.connector|console\.log/);
  const route=read('app/api/admin/access-manager/news/workspace/route.ts');assert.match(route,/b.approved!==true/);assert.match(route,/newsOwner\(request\)/);
@@ -42,6 +42,7 @@ test('website reconciliation keeps original publication date, slug and image/vid
  create table ai_news_website_feed(asset_id uuid primary key,slug text,title text,summary text,source_url text,image_url text,image_alt text,social_links jsonb,video_links jsonb,published_at timestamptz);
  insert into ai_news_social_assets values('00000000-0000-4000-8000-000000000001','original','Original title','Original summary','https://example.com/news',null,'{}');`);
  await db.exec(read('supabase/migrations/20261202061733_news_command_center.sql'));
+ await db.exec(read('supabase/migrations/20261202195505_news_direct_publisher_state.sql'));
  await db.exec(`insert into news_workspace_media(asset_id,kind,slot,storage_path,public_url,filename,status) values('00000000-0000-4000-8000-000000000001','image',5,'a','https://example.com/a.jpg','a.jpg','ready');
  insert into news_manual_dispatches(id,asset_id,platform,kind,status,external_post_id) values('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','instagram','image','submitted','12345678912345'),('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','instagram','video','submitted','12345678912346');
  select news_confirm_publication('00000000-0000-4000-8000-000000000002',null);`);
@@ -50,14 +51,24 @@ test('website reconciliation keeps original publication date, slug and image/vid
  const after=(await db.query('select * from ai_news_website_feed')).rows[0];assert.equal(after.slug,before.slug);assert.equal(after.published_at.getTime(),before.published_at.getTime());assert.equal(after.social_links.instagram,'https://instagram.com/p/IMAGE');assert.equal(after.video_links.instagram,'https://instagram.com/reel/VIDEO');
  await db.exec('set role authenticated');await assert.rejects(db.query('select * from news_manual_dispatches'),/permission denied/);await assert.rejects(db.query(`select news_confirm_publication('00000000-0000-4000-8000-000000000002',null)`),/permission denied/);await db.close();
 });
-function publisherHarness({uncertain=false,serviceVerification=false}={}){
- const root='https://example.supabase.co',job={id:'job',asset_id:'asset',platform:'instagram',kind:'image',status:'draft',description:'An engineering news description with enough detail for publishing.',hashtags:'#BIM',updated_at:'v1'};
+function publisherHarness({uncertain=false,serviceVerification=false,processing=false}={}){
+ const root='https://example.supabase.co',job={id:'00000000-0000-4000-8000-000000000001',asset_id:'asset',platform:'instagram',kind:'image',status:'draft',description:'An engineering news description with enough detail for publishing.',hashtags:'#BIM',updated_at:'v1'};
  const tables={news_manual_dispatches:[job],news_workspace_media:[0,1,2,3,4,5].map(slot=>({slot,kind:'image',status:'ready',asset_id:'asset',public_url:root+'/storage/v1/object/public/blog-media/news-command-center/asset/'+slot+'.jpg'})),ai_news_social_publications:[]};
  let handler,sends=0;
- const db={rpc:async()=>({error:null}),from(table){let patch=null;const filters=[];const q={select(){return q;},order(){return q;},eq(k,v){filters.push(r=>r[k]===v);return q;},in(k,v){filters.push(r=>v.includes(r[k]));return q;},update(p){patch=p;return q;},run(single){const matches=tables[table].filter(r=>filters.every(fn=>fn(r)));if(patch)matches.forEach(r=>Object.assign(r,patch));const result=structuredClone(matches);return {data:single?result[0]||null:result,error:null};},maybeSingle(){return Promise.resolve(q.run(true));},then(resolve,reject){return Promise.resolve(q.run(false)).then(resolve,reject);}};return q;}};
- const code=ts.transpileModule(read('supabase/functions/news-manual-publish/index.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- vm.runInNewContext(code,{exports:{},require:n=>n.includes('supabase-js')?{createClient:()=>db}:{},Deno:{env:{get:n=>({SUPABASE_URL:root,SUPABASE_SERVICE_ROLE_KEY:'test-service',WINDSOR_API_KEY:'test-windsor'})[n]},serve:fn=>{handler=fn;}},Response,URL,AbortSignal,atob,fetch:async(_url,options)=>{if(options?.method==='HEAD')return new Response(null,{status:serviceVerification?200:401});sends++;if(uncertain)throw Error('timeout');return Response.json({data:{post_id:'12345678912345'}});}});
- return {job,get sends(){return sends;},call:(authorized=true)=>handler(new Request('https://example.test',{method:'POST',headers:{authorization:typeof authorized==='string'?authorized:authorized?'Bearer test-service':'Bearer forged','content-type':'application/json'},body:JSON.stringify({id:'job'})}))};
+ const db={rpc:async()=>({error:null}),from(table){let patch=null;const filters=[];const q={select(){return q;},order(){return q;},eq(k,v){filters.push(r=>(k==='provider_state->>phase'?r.provider_state?.phase:r[k])===v);return q;},in(k,v){filters.push(r=>v.includes(r[k]));return q;},update(p){patch=p;return q;},run(single){const matches=tables[table].filter(r=>filters.every(fn=>fn(r)));if(patch)matches.forEach(r=>Object.assign(r,patch));const result=structuredClone(matches);return {data:single?result[0]||null:result,error:null};},maybeSingle(){return Promise.resolve(q.run(true));},then(resolve,reject){return Promise.resolve(q.run(false)).then(resolve,reject);}};return q;}};
+ const compile=path=>ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const direct={exports:{}};vm.runInNewContext(compile('supabase/functions/news-manual-publish/direct.ts'),{exports:direct.exports,URL,Response,AbortSignal,Uint8Array,fetch:(...args)=>mockFetch(...args)});
+ let container=0,checks=0;
+ const mockFetch=async(url,options)=>{
+  if(options?.method==='HEAD')return new Response(null,{status:serviceVerification?200:401});
+  if(String(url).includes('/storage/'))return new Response(new Uint8Array([255,216,255,192,0,11,8,4,176,4,176,1,1,17,0,255,217]));
+  if(String(url).includes('/media_publish')){sends++;if(uncertain)throw Error('timeout');return Response.json({id:'12345678912345'});}
+  if(String(url).includes('status_code'))return Response.json({status_code:processing&&checks++===0?'IN_PROGRESS':'FINISHED'});
+  if(String(url).includes('permalink'))return Response.json({permalink:'https://www.instagram.com/p/ABC123/'});
+  return Response.json({id:String(12345678900000+(++container))});
+ };
+ vm.runInNewContext(compile('supabase/functions/news-manual-publish/index.ts'),{exports:{},require:n=>n.includes('supabase-js')?{createClient:()=>db}:n==='./direct.ts'?direct.exports:{},Deno:{env:{get:n=>({SUPABASE_URL:root,SUPABASE_SERVICE_ROLE_KEY:'test-service',NEWS_DIRECT_PUBLISH_ENABLED:'true',META_PAGE_ACCESS_TOKEN:'test-meta',FACEBOOK_PAGE_ID:'1469341496252250',INSTAGRAM_ACCOUNT_ID:'17841466780429234'})[n]},serve:fn=>{handler=fn;}},Response,URL,AbortSignal,atob,fetch:mockFetch});
+ return {job,get sends(){return sends;},call:(authorized=true,extra={})=>handler(new Request('https://example.test',{method:'POST',headers:{authorization:typeof authorized==='string'?authorized:authorized?'Bearer test-service':'Bearer forged','content-type':'application/json'},body:JSON.stringify({id:'00000000-0000-4000-8000-000000000001',...extra})}))};
 }
 test('publisher rejects forged credentials and concurrent clicks send exactly one real provider request',async()=>{
  const h=publisherHarness();assert.equal((await h.call(false)).status,403);assert.equal(h.sends,0);
@@ -97,4 +108,12 @@ test('news workspace uses one ZIP image picker and keeps the separate video pick
  assert.match(page,/newsImagesFromZip\(file\)/);
  assert.doesNotMatch(page,/type="file" accept="image\/jpeg"/);
  assert.match(page,/aria-label="بارگذاری ویدیو"/);
+});
+
+test('prepared media resumes the same approved container once under concurrent checks',async()=>{
+ const h=publisherHarness({processing:true});
+ const first=await h.call();assert.equal((await first.json()).status,'processing');assert.equal(h.sends,0);assert.equal(h.job.provider_state.phase,'waiting-media');
+ const checks=await Promise.all([h.call(true,{reconcile:true}),h.call(true,{reconcile:true})]);
+ assert.deepEqual(checks.map(r=>r.status).sort(),[200,409]);assert.equal(h.sends,1);
+ assert.equal((await h.call()).status,409);assert.equal(h.sends,1);
 });
