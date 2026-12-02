@@ -29,12 +29,12 @@ test('protected, active and unmerged branch deletion fails closed', () => {
   }
   assert.equal(allowedActions({ ...merged, ahead: 3, mergedHead: true }).canDelete, true, 'exact merged head permits squash-merged branch cleanup');
 });
-function harness({ behind = 0, protectedBranch = false, open = true, configured = true, fallback = false, mainSha = good.baseSha, headSha = good.headSha } = {}) {
+function harness({ behind = 0, protectedBranch = false, open = true, configured = true, fallback = false, repository = 'dehghoon/test-tool', orgCredential = false, mainSha = good.baseSha, headSha = good.headSha } = {}) {
   const calls = [];
-  const repo = 'dehghoon/test-tool';
+  const repo = repository;
   const pr = { number: 1, state: 'open', head: { ref: 'feature', sha: headSha, repo: { full_name: repo } }, base: { ref: 'main' }, draft: false, mergeable: true, mergeable_state: 'clean' };
   const context = {
-    exports: {}, process: { env: configured ? { COMMAND_CENTER_GITHUB_WRITE_TOKEN: 'test-only-placeholder' } : fallback ? { GPT7_GITHUB_TOKEN: 'test-only-fallback' } : {} },
+    exports: {}, process: { env: { ...(configured ? { COMMAND_CENTER_GITHUB_WRITE_TOKEN: 'test-only-placeholder' } : fallback ? { GPT7_GITHUB_TOKEN: 'test-only-fallback' } : {}), ...(orgCredential ? { LINKOTEQ_ORG_GITHUB_TOKEN: 'test-only-org' } : {}) } },
     AbortSignal, console: { info() {} }, URLSearchParams,
     require(name) {
       if (name.includes('repository-snapshot')) return { default: { tools: [{ repository: repo }], coreRepository: repo } };
@@ -44,7 +44,7 @@ function harness({ behind = 0, protectedBranch = false, open = true, configured 
     },
     async fetch(url, options) {
       const path = new URL(url).pathname.replace(`/repos/${repo}`, '');
-      calls.push({ path, method: options.method });
+      calls.push({ path, method: options.method, authorization: options.headers.Authorization });
       let data;
       if (options.method !== 'GET') data = { merged: true };
       else if (path === '') data = { default_branch: 'main' };
@@ -103,4 +103,16 @@ test('existing server credential supports reviewed actions without a dedicated t
   assert.equal(h.service.writesConfigured(), true);
   await h.service.act(h.repo, input);
   assert.deepEqual(h.calls.filter(c => c.method !== 'GET').map(c => [c.method, c.path]), [['PUT', '/pulls/1/merge']]);
+});
+
+test('organization token is selected only for organization repositories', async () => {
+  const org = harness({repository:'Linko-teq/test-tool',orgCredential:true});
+  await org.service.act(org.repo,input);
+  assert.ok(org.calls.every(c=>c.authorization==='Bearer test-only-org'));
+  const personal = harness({orgCredential:true});
+  await personal.service.act(personal.repo,input);
+  assert.ok(personal.calls.every(c=>c.authorization==='Bearer test-only-placeholder'));
+  const orgOnly = harness({repository:'Linko-teq/test-tool',configured:false,orgCredential:true});
+  await orgOnly.service.act(orgOnly.repo,input);
+  assert.ok(orgOnly.calls.some(c=>c.method==='PUT'));
 });

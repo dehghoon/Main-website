@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
     const { data, error } = await ctx.supabase.rpc('command_center_list_employee_grants');
     if (error) throw new Error('access_storage_unavailable');
     return NextResponse.json({ employees: data, repositories: accessRepositories, tools: operationTools.map(t => t.tool), githubLevels,
-      nativeConfigured: Boolean((process.env.COMMAND_CENTER_GITHUB_ADMIN_TOKEN?.trim() || process.env.GPT7_GITHUB_TOKEN?.trim())) }, { headers });
+      nativeConfigured: Boolean((process.env.LINKOTEQ_ORG_GITHUB_TOKEN?.trim() || process.env.COMMAND_CENTER_GITHUB_ADMIN_TOKEN?.trim() || process.env.GPT7_GITHUB_TOKEN?.trim())) }, { headers });
   } catch (error) { const e = commandCenterError(error); return NextResponse.json({ error: e.error }, { status: e.status, headers }); }
 }
 export async function POST(request: NextRequest) {

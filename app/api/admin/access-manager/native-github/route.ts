@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
     const { data: employees, error: employeeError } = await ctx.supabase.rpc('command_center_list_employee_grants');
     if (employeeError || !Array.isArray(employees) || !employees.some(e => e.email?.toLowerCase() === b.email.toLowerCase()))
       return NextResponse.json({ error: 'employee_not_found' }, { status: 400, headers });
-    const token = (process.env.COMMAND_CENTER_GITHUB_ADMIN_TOKEN?.trim() || process.env.GPT7_GITHUB_TOKEN?.trim());
+    const token = (b.repository.split('/')[0].toLowerCase() === 'linko-teq' ? process.env.LINKOTEQ_ORG_GITHUB_TOKEN?.trim() : undefined) || process.env.COMMAND_CENTER_GITHUB_ADMIN_TOKEN?.trim() || process.env.GPT7_GITHUB_TOKEN?.trim();
     if (!token) return NextResponse.json({ error: 'native_github_admin_not_configured' }, { status: 503, headers });
     const ghHeaders = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
     const base = `https://api.github.com/repos/${b.repository}`;

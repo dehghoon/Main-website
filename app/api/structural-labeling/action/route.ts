@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
       vercelEnv: process.env.VERCEL_ENV ?? null,
         vercelGitCommitSha: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
         env: {
-          GPT7_GITHUB_TOKEN: safeEnv(process.env.GPT7_GITHUB_TOKEN),
+          GPT7_GITHUB_TOKEN: safeEnv(process.env.LINKOTEQ_ORG_GITHUB_TOKEN || process.env.GPT7_GITHUB_TOKEN),
           GPT7_GITHUB_REPO: safeEnv(process.env.GPT7_GITHUB_REPO),
           GPT7_GITHUB_OWNER: safeEnv(process.env.GPT7_GITHUB_OWNER),
           GPT7_GITHUB_BRANCH: safeEnv(process.env.GPT7_GITHUB_BRANCH),

@@ -272,7 +272,7 @@ export async function prepareGpt7Handoff(
     throw new Error(`pinned_contract_validation_failed:${validationErrors.join(",")}`);
   }
 
-  const token = requireEnv("GPT7_GITHUB_TOKEN");
+  const token = ((process.env.GPT7_GITHUB_OWNER?.trim() || "Linko-teq").toLowerCase() === "linko-teq" ? process.env.LINKOTEQ_ORG_GITHUB_TOKEN?.trim() : undefined) || requireEnv("GPT7_GITHUB_TOKEN");
   const owner = process.env.GPT7_GITHUB_OWNER?.trim() || "Linko-teq";
   const repo =
     process.env.GPT7_GITHUB_REPO?.trim() || "linkoteq-structural-detection";

@@ -1,6 +1,6 @@
 // Run only on demand inside the deployment environment. Never print credentials.
 
-const token=process.env.GPT7_GITHUB_TOKEN;
+const token=process.env.LINKOTEQ_ORG_GITHUB_TOKEN || process.env.GPT7_GITHUB_TOKEN;
 const output={check:'linkoteq-org-token',tokenConfigured:!!token,tokenKind:token?.startsWith('github_pat_')?'fine-grained':token?.startsWith('ghp_')?'classic':'other',results:[]};
 if(token){for(const name of ['linkoteq-drawing-reconstruction','linkoteq-structural-detection']){
 const repo='Linko-teq/'+name,base='https://api.github.com/repos/'+repo;
