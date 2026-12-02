@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {zipSync,unzipSync} from 'fflate';
 import ts from 'typescript';
 const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const compiled=ts.transpileModule(read('lib/news/policy.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -71,4 +72,29 @@ test('alternate service credentials require successful server verification, not 
  const token='Bearer header.'+btoa(JSON.stringify({role:'service_role'}))+'.signature';
  const denied=publisherHarness();assert.equal((await denied.call(token)).status,403);assert.equal(denied.sends,0);
  const verified=publisherHarness({serviceVerification:true});assert.equal((await verified.call(token)).status,200);assert.equal(verified.sends,1);
+});
+
+test('ZIP uploader accepts exactly five ordered 1200px slides and one 1600x1200 collage',()=>{
+ const zipCode=ts.transpileModule(read('lib/news/zip.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const zipModule={exports:{}};
+ vm.runInNewContext(zipCode,{exports:zipModule.exports,require:name=>name==='fflate'?{unzipSync}:policy,Uint8Array});
+ const parser=zipModule.exports.parseNewsImageZip;
+ const jpeg=(w,h,tag)=>new Uint8Array([255,216,255,192,0,11,8,h>>8,h&255,w>>8,w&255,1,1,17,0,tag,255,217]);
+ const entries={};
+ for(let i=5;i>=1;i--)entries['public/marketing/Dec02-ArchitAI/slide-0'+i+'.jpg']=jpeg(1200,1200,i);
+ entries['public/marketing/Dec02-ArchitAI/collage-final.jpg']=jpeg(1600,1200,9);
+ const images=parser(zipSync(entries));
+ assert.equal(images.length,6);
+ assert.deepEqual(images.map(x=>x.at(-3)),[1,2,3,4,5,9]);
+ delete entries['public/marketing/Dec02-ArchitAI/slide-05.jpg'];
+ assert.throws(()=>parser(zipSync(entries)),/zip_requires_six_jpegs/);
+ entries['public/marketing/Dec02-ArchitAI/slide-05.jpg']=jpeg(800,800,5);
+ assert.throws(()=>parser(zipSync(entries)),/zip_image_dimensions_invalid/);
+});
+test('news workspace uses one ZIP image picker and keeps the separate video picker',()=>{
+ const page=read('app/admin/access-manager/NewsWorkspace.tsx');
+ assert.match(page,/accept="\.zip,application\/zip,application\/x-zip-compressed"/);
+ assert.match(page,/newsImagesFromZip\(file\)/);
+ assert.doesNotMatch(page,/type="file" accept="image\/jpeg"/);
+ assert.match(page,/aria-label="بارگذاری ویدیو"/);
 });

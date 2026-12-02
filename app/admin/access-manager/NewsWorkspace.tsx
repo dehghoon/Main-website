@@ -1,5 +1,6 @@
 'use client';
 import {useState} from 'react';
+import {newsImagesFromZip} from '@/lib/news/zip';
 import {captionParts,captionLimit} from '@/lib/news/policy';
 import {newsDestinations} from '@/lib/news/batch';
 import type {BatchResult} from '@/lib/news/batch';
@@ -18,7 +19,7 @@ function defaultCopy(report:WorkspaceReport,platform:Platform,kind:MediaKind){
  if(!description.includes(report.source_url))description+=`\n\nSource: ${report.source_url}`;
  return {description,hashtags:tags};
 }
-const errors:Record<string,string>={publish_already_claimed:'این ارسال قبلاً آغاز شده است؛ وضعیت را تازه‌سازی کنید.',existing_publication_requires_reconciliation:'برای این خبر قبلاً ارسال ثبت شده؛ ابتدا نتیجهٔ قبلی را بررسی کنید.',github_media_write_denied:'توکن سرور مجوز نوشتن در مخزن Main-website ندارد. فایل بارگذاری شده و ثبت در GitHub را می‌توانید دوباره امتحان کنید.',image_requires_1200_square_or_1600_collage:'اسلاید باید ۱۲۰۰×۱۲۰۰ و تصویر کلاژ ۱۶۰۰×۱۲۰۰ پیکسل باشد.',media_required_upload_and_finalize:'رسانه‌های لازم و کلاژ را ابتدا بارگذاری کنید.',description_length_invalid:'توضیح حداقل ۴۰ نویسه باشد و از محدودیت شبکه بیشتر نشود.',publish_provider_not_configured:'اتصال انتشار روی سرور پیکربندی نشده است.'};
+const errors:Record<string,string>={invalid_news_zip:'فایل ZIP معتبر نیست یا از ۶۰ مگابایت بیشتر است.',zip_requires_six_jpegs:'فایل ZIP باید دقیقاً پنج اسلاید JPEG و یک کلاژ JPEG داشته باشد؛ فایل‌های اضافی را حذف کنید.',zip_invalid_jpeg:'حداقل یکی از فایل‌های داخل ZIP تصویر JPEG معتبر نیست.',zip_image_dimensions_invalid:'پنج تصویر باید ۱۲۰۰×۱۲۰۰ و کلاژ باید ۱۶۰۰×۱۲۰۰ پیکسل باشد.',publish_already_claimed:'این ارسال قبلاً آغاز شده است؛ وضعیت را تازه‌سازی کنید.',existing_publication_requires_reconciliation:'برای این خبر قبلاً ارسال ثبت شده؛ ابتدا نتیجهٔ قبلی را بررسی کنید.',github_media_write_denied:'توکن سرور مجوز نوشتن در مخزن Main-website ندارد. فایل بارگذاری شده و ثبت در GitHub را می‌توانید دوباره امتحان کنید.',image_requires_1200_square_or_1600_collage:'اسلاید باید ۱۲۰۰×۱۲۰۰ و تصویر کلاژ ۱۶۰۰×۱۲۰۰ پیکسل باشد.',media_required_upload_and_finalize:'رسانه‌های لازم و کلاژ را ابتدا بارگذاری کنید.',description_length_invalid:'توضیح حداقل ۴۰ نویسه باشد و از محدودیت شبکه بیشتر نشود.',publish_provider_not_configured:'اتصال انتشار روی سرور پیکربندی نشده است.'};
 export default function NewsWorkspace({report,token,onRefresh}:{report:WorkspaceReport;token:string;onRefresh:()=>void}){
  const brief=briefValue(report.creative_brief),[platform,setPlatform]=useState<Platform>('instagram'),[kind,setKind]=useState<MediaKind>('image');
  const initial=(p:Platform,k:MediaKind)=>report.dispatches?.find(d=>d.platform===p&&d.kind===k)||defaultCopy(report,p,k);
@@ -30,6 +31,21 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  async function api(path:string,body:unknown){const r=await fetch('/api/admin/access-manager/news/'+path,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw Error(data.error||'request_failed');return data;}
  async function run(action:()=>Promise<void>){setBusy(true);setMessage('');try{await action();}catch(e){const code=e instanceof Error?e.message:'request_failed';setMessage(errors[code]||`عملیات انجام نشد: ${code}`);onRefresh();}finally{setBusy(false);}}
  async function upload(file:File,k:MediaKind,slot:number){await run(async()=>{setMessage('در حال بارگذاری رسانه…');const init=await api('media',{action:'prepare',assetId:report.id,filename:file.name,type:file.type,size:file.size,kind:k,slot});const response=await fetch(init.uploadUrl,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file});if(!response.ok)throw Error('upload_failed');setMessage('در حال بررسی فایل و ثبت در GitHub…');await api('media',{action:'finalize',assetId:report.id,mediaId:init.mediaId});setMessage('رسانه در GitHub ثبت شد.');onRefresh();});}
+ async function uploadZip(file:File){await run(async()=>{
+  setMessage('در حال بررسی فایل ZIP و ابعاد تصاویر…');
+  const files=await newsImagesFromZip(file);
+  for(let slot=0;slot<files.length;slot++){
+   const image=files[slot];
+   setMessage('در حال بارگذاری تصویر '+(slot+1)+' از ۶…');
+   const init=await api('media',{action:'prepare',assetId:report.id,filename:image.name,type:image.type,size:image.size,kind:'image',slot});
+   const response=await fetch(init.uploadUrl,{method:'PUT',headers:{'Content-Type':image.type,'x-upsert':'false'},body:image});
+   if(!response.ok)throw Error('upload_failed');
+   setMessage('در حال تأیید و ثبت تصویر '+(slot+1)+' از ۶ در GitHub…');
+   await api('media',{action:'finalize',assetId:report.id,mediaId:init.mediaId});
+  }
+  setMessage('هر شش تصویر از ZIP بارگذاری و در GitHub ثبت شدند.');
+  onRefresh();
+ });}
  async function send(action:string){await run(async()=>{const result=await api('workspace',{action,assetId:report.id,platform,kind,...draft,approved,url:postUrl});setMessage(action==='save'?'پیش‌نویس ذخیره شد.':action==='verify'?'لینک انتشار ثبت و کارت خبر به‌روز شد.':result.status==='submitted'?'ارسال ثبت شد؛ نتیجه را در شبکه بررسی و لینک پست را ثبت کنید.':'نتیجهٔ ارسال نامشخص است؛ پیش از هر اقدامی شبکه را بررسی کنید.');setApproved(false);onRefresh();});}
  async function publishAll(mediaKind:MediaKind){await run(async()=>{
  const copies=Object.fromEntries(newsDestinations.map(p=>[p,copy[p+mediaKind]||initial(p,mediaKind)]));
@@ -43,14 +59,18 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  <section aria-label="پیش‌نمایش خبر" style={{background:'#f5faf8',padding:16,borderRadius:12}}>
  <h4 dir="auto">{brief.website?.title||report.title}</h4><p dir="auto" style={{whiteSpace:'pre-wrap'}}>{brief.website?.summary||report.subtitle}</p>
  {brief.claim_limitations&&<p dir="auto">{brief.claim_limitations}</p>}
+  <label style={{display:'block',margin:'12px 0',padding:12,border:'1px solid #c9d9d4',borderRadius:8}}>
+  <strong>آپلود یک فایل ZIP شامل ۶ تصویر</strong>
+  <input type="file" accept=".zip,application/zip,application/x-zip-compressed" aria-label="بارگذاری ZIP پنج اسلاید و یک کلاژ" disabled={busy} style={{display:'block',maxWidth:'100%',marginTop:8}} onChange={e=>{const f=e.target.files?.[0];if(f)void uploadZip(f);e.target.value='';}}/>
+  <span style={{display:'block',fontSize:12}}>پنج عکس ۱۲۰۰×۱۲۰۰ به ترتیب نام فایل‌ها (01 تا 05) و یک کلاژ ۱۶۰۰×۱۲۰۰. حداکثر ۸ مگابایت برای هر JPEG.</span>
+ </label>
  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12}}>{[0,1,2,3,4,5].map(slot=><figure key={slot} style={{margin:0,border:'1px solid #dbe5ed',padding:12,borderRadius:8}}>
  {safeUrl(imageUrls[slot])?<img src={safeUrl(imageUrls[slot])} alt={slot===5?'کلاژ خبر':brief.slides?.[slot]?.headline||`اسلاید ${slot+1}`} style={{width:'100%',height:'auto',borderRadius:6}}/>:<div style={{padding:24,background:'#e4efeb',textAlign:'center'}}>رسانه هنوز بارگذاری نشده</div>}
  <figcaption>{slot===5?'۶. کلاژ نهایی':`${slot+1}. ${brief.slides?.[slot]?.headline||'اسلاید'}`}</figcaption>
  {slot<5&&<><p dir="auto">{brief.slides?.[slot]?.detail}</p>{brief.slides?.[slot]?.visual&&<details><summary>طرح تصویر</summary><p dir="auto">{brief.slides[slot].visual}</p></details>}</>}
- <label style={{display:'block',marginTop:8}}>{slot===5?'JPEG · 1600×1200':'JPEG · 1200×1200'}<input aria-label={`بارگذاری تصویر ${slot+1}`} type="file" accept="image/jpeg" disabled={busy} style={{maxWidth:'100%'}} onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f,'image',slot);e.target.value='';}}/></label>
  {latest('image',slot)?.github_path&&<a href={`https://github.com/dehghoon/Main-website/blob/main/${latest('image',slot)?.github_path}`} target="_blank" rel="noreferrer">ثبت‌شده در GitHub</a>}
  </figure>)}</div>
- <p>۵ اسلاید برای Instagram و تصویر ششم برای Facebook و LinkedIn. هر عکس حداکثر ۸ مگابایت.</p>
+ <p>فایل ZIP باید شامل پنج اسلاید برای Instagram و یک کلاژ برای Facebook و LinkedIn باشد. نام فایل‌ها ترتیب اسلایدها را مشخص می‌کند.</p>
  <h4>ویدیو</h4>{safeUrl(latest('video',0)?.public_url)&&<video controls preload="metadata" src={safeUrl(latest('video',0)?.public_url)} style={{width:'100%',maxHeight:400}}/>}
  <label>MP4 · حداکثر ۸۰ مگابایت<input type="file" accept="video/mp4" aria-label="بارگذاری ویدیو" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void upload(f,'video',0);e.target.value='';}}/></label>
  {latest('video',0)?.github_path&&<p><a href={`https://github.com/dehghoon/Main-website/blob/main/${latest('video',0)?.github_path}`} target="_blank" rel="noreferrer">ویدیو در GitHub</a></p>}
