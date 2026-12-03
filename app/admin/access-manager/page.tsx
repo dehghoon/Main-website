@@ -81,24 +81,31 @@ export default function AccessManager() {
  }
 
  useEffect(()=>{
-  let live=true,revision=0;
+  let live=true,revision=0,verifiedUserId:string|undefined;
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if(!url||!key){setState("error");return;}
   const auth=createClient(url,key);
-  async function check(session:{access_token:string}|null){
+  async function check(session:{access_token:string;user:{id:string}}|null){
    if(!live)return;
-   const current=++revision;setState("loading");setToken("");setOwner(false);
-   if(!session){if(live)setState("denied");return;}
+   const current=++revision;
+   // Mobile file pickers blur/refocus the tab, which can emit SIGNED_IN again.
+   // Keep the same user's workspace mounted during revalidation so uploads and
+   // selected tabs survive. Every API request still enforces current grants.
+   if(!session||session.user.id!==verifiedUserId){
+    verifiedUserId=undefined;setState(session?"loading":"denied");setToken("");setOwner(false);
+   }
+   if(!session)return;
    try{
     // Identity and current scoped grants are always checked by the server.
     const response=await fetch("/api/admin/access-manager/me",{headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});
     if(!live||current!==revision)return;
-    if(response.status===401||response.status===403){setState("denied");return;}
+    if(response.status===401||response.status===403){verifiedUserId=undefined;setToken("");setOwner(false);setState("denied");return;}
     if(!response.ok)throw Error("access_unavailable");
     const access=await response.json();if(!live||current!==revision)return;
     if(!['owner','employee'].includes(access.role))throw Error("access_unavailable");
+    verifiedUserId=session.user.id;
     setOwner(access.role==='owner');setToken(session.access_token);setState("allowed");
-   }catch{if(live&&current===revision)setState("error");}
+   }catch{if(live&&current===revision){verifiedUserId=undefined;setToken("");setOwner(false);setState("error");}}
   }
   const {data:listener}=auth.auth.onAuthStateChange((_event,session)=>{void check(session);});
   void auth.auth.getSession().then(({data})=>check(data.session)).catch(()=>{if(live)setState("error");});
