@@ -41,3 +41,8 @@ test('runner authentication never accepts an unverified decoded service role',as
  const token='Bearer header.'+Buffer.from(JSON.stringify({role:'service_role'})).toString('base64url')+'.forged';
  await assert.rejects(seoServer.seoContext(new Request('https://test',{headers:{Authorization:token}}),true),/forbidden/);
 });
+test('successful empty Google responses remain missing data rather than zero activity or a decline',async()=>{
+ const c=configuration(k=>({SEO_GOOGLE_CLIENT_ID:'id',SEO_GOOGLE_CLIENT_SECRET:'secret',SEO_GOOGLE_REFRESH_TOKEN:'refresh'})[k]);
+ const s=await new Collector(c,async url=>url.includes('oauth2')?Response.json({access_token:'t'}):url.includes('analyticsdata')?Response.json({metricHeaders:[{name:'sessions'}],rows:[]}):Response.json({rows:[]})).google();
+ assert.equal(s.ga4.data.current.sessions,null);assert.equal(s.searchConsole.data.current.clicks,null);assert(!recommendations(s).some(x=>x.title.includes('افت')));
+});

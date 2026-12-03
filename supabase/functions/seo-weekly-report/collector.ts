@@ -52,14 +52,14 @@ export class Collector {
    if(!/^\d+$/.test(this.c.property))throw Error('google_resource_invalid');
    const report=async(startDate:string,endDate:string,dimensions:string[]=[])=>this.json('https://analyticsdata.googleapis.com/v1beta/properties/'+this.c.property+':runReport',needToken(),{dateRanges:[{startDate,endDate}],metrics:['sessions','activeUsers','engagedSessions','keyEvents'].map(name=>({name})),...(dimensions.length?{dimensions:dimensions.map(name=>({name})),limit:20,orderBys:[{metric:{metricName:'sessions'},desc:true}]}:{})});
    const [current,previous,channels,pages]=await Promise.all([report(w.start,w.end),report(w.previousStart,w.previousEnd),report(w.start,w.end,['sessionDefaultChannelGroup']),report(w.start,w.end,['pagePath'])]);
-   const values=(r:any)=>Object.fromEntries((r.metricHeaders||[]).map((h:any,i:number)=>[h.name,Number(r.rows?.[0]?.metricValues?.[i]?.value||0)]));
+   const values=(r:any)=>Object.fromEntries((r.metricHeaders||[]).map((h:any,i:number)=>[h.name,r.rows?.[0]?.metricValues?.[i]?.value===undefined?null:Number(r.rows[0].metricValues[i].value)]));
    const rows=(r:any)=>(r.rows||[]).map((v:any)=>({label:v.dimensionValues?.[0]?.value,...Object.fromEntries(r.metricHeaders.map((h:any,i:number)=>[h.name,Number(v.metricValues?.[i]?.value||0)]))}));
    return {property:this.c.property,current:values(current),previous:values(previous),channels:rows(channels),pages:rows(pages),dataQuality:current.metadata||{}};
   });
   const searchConsole=run(status.searchConsole.configured,async()=>{
    const report=(startDate:string,endDate:string,dimensions:string[]=[])=>this.json('https://www.googleapis.com/webmasters/v3/sites/'+encodeURIComponent(this.c.site)+'/searchAnalytics/query',needToken(),{startDate,endDate,dimensions,rowLimit:50,dataState:'final',type:'web'});
    const [current,previous,queries,pages]=await Promise.all([report(w.start,w.end),report(w.previousStart,w.previousEnd),report(w.start,w.end,['query']),report(w.start,w.end,['page'])]);
-   return {site:this.c.site,current:current.rows?.[0]||{clicks:0,impressions:0,ctr:0,position:null},previous:previous.rows?.[0]||{clicks:0,impressions:0,ctr:0,position:null},queries:queries.rows||[],pages:pages.rows||[],note:'Top query/page rows can omit anonymized and long-tail traffic; averages are provider values, never summed.'};
+   return {site:this.c.site,current:current.rows?.[0]||{clicks:null,impressions:null,ctr:null,position:null},previous:previous.rows?.[0]||{clicks:null,impressions:null,ctr:null,position:null},queries:queries.rows||[],pages:pages.rows||[],note:'Top query/page rows can omit anonymized and long-tail traffic; averages are provider values, never summed.'};
   });
   const business=run(status.business.configured,async()=>{
    const token=await this.token(true),metrics=['BUSINESS_IMPRESSIONS_DESKTOP_MAPS','BUSINESS_IMPRESSIONS_DESKTOP_SEARCH','BUSINESS_IMPRESSIONS_MOBILE_MAPS','BUSINESS_IMPRESSIONS_MOBILE_SEARCH','WEBSITE_CLICKS','CALL_CLICKS','BUSINESS_DIRECTION_REQUESTS'];
@@ -89,7 +89,7 @@ export function recommendations(sources:Record<string,Result>):Recommendation[]{
  for(const [source,r] of Object.entries(sources)){if(r.status!=='ready')items.push({priority:'high',source,title:'تکمیل اتصال منبع',action:'مجوز و تنظیمات اتصال این منبع را بررسی کنید.',evidence:r.error||r.status});}
  const g=sources.searchConsole?.data;
  if(g){for(const q of (g.queries||[]).filter((q:any)=>q.impressions>=50&&q.position>=4&&q.position<=20&&q.ctr<0.03).slice(0,5))items.push({priority:'medium',source:'searchConsole',title:'فرصت بهبود عنوان و توضیح نتیجهٔ جستجو',action:'عنوان و توضیح صفحهٔ مرتبط با این عبارت را با نیاز مخاطب تطبیق دهید؛ سپس CTR را دوباره مقایسه کنید.',evidence:String(q.keys?.[0])+' · impressions='+q.impressions+' · CTR='+q.ctr+' · position='+q.position});
- if(g.previous.clicks>0&&g.current.clicks<g.previous.clicks*.8)items.push({priority:'high',source:'searchConsole',title:'افت کلیک جستجو نسبت به هفتهٔ قبل',action:'صفحات و عبارت‌های افت‌کرده را بررسی کنید؛ این افت به‌تنهایی علت را مشخص نمی‌کند.',evidence:g.previous.clicks+' → '+g.current.clicks});}
+ if(typeof g.current.clicks==='number'&&g.previous.clicks>0&&g.current.clicks<g.previous.clicks*.8)items.push({priority:'high',source:'searchConsole',title:'افت کلیک جستجو نسبت به هفتهٔ قبل',action:'صفحات و عبارت‌های افت‌کرده را بررسی کنید؛ این افت به‌تنهایی علت را مشخص نمی‌کند.',evidence:g.previous.clicks+' → '+g.current.clicks});}
  for(const p of sources.technical?.data?.pages||[])if(p.issues.length)items.push({priority:'high',source:'technical',title:'بررسی فنی صفحه',action:'خطاهای ثبت‌شدهٔ صفحه را اصلاح و دوباره آزمایش کنید.',evidence:p.url+' · '+p.issues.join(', ')});
  return items;
 }
