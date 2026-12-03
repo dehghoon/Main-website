@@ -26,7 +26,7 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  const initial=(p:Platform,k:MediaKind)=>report.dispatches?.find(d=>d.platform===p&&d.kind===k)||defaultCopy(report,p,k);
  const [copy,setCopy]=useState<Record<string,{description:string;hashtags:string}>>({}),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[approved,setApproved]=useState(false),[postUrl,setPostUrl]=useState('');
  const [batchResults,setBatchResults]=useState<BatchResult[]>([]);
- const [connections,setConnections]=useState<Record<string,{configured:boolean;verified:boolean}>|null>(null);
+ const [connections,setConnections]=useState<Record<string,{configured:boolean;verified:boolean;windsor_configured?:boolean}>|null>(null);
  const key=platform+kind,draft=copy[key]||initial(platform,kind),job=report.dispatches?.find(d=>d.platform===platform&&d.kind===kind),locked=!!job&&job.status!=='draft',legacy=kind==='image'&&report.publications.some(p=>p.platform===platform&&['published','processing'].includes(p.status));
  const latest=(k:MediaKind,slot:number)=>report.media?.find(m=>m.kind===k&&m.slot===slot&&m.status==='ready');
  const imageUrls=[0,1,2,3,4,5].map((slot)=>latest('image',slot)?.public_url||(slot===5?report.image_url:report.carousel_urls?.[slot]));
@@ -71,10 +71,10 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  return <details style={{marginTop:16}}><summary style={{fontWeight:700,cursor:'pointer'}}>پیش‌نمایش پیش‌نویس، رسانه‌ها و انتشار</summary>
  <div dir="rtl" style={{fontSize:14,lineHeight:1.8,paddingTop:16}}>
  <section aria-label="اتصال مستقیم شبکه‌ها" style={{padding:12,background:'#eef6f3',borderRadius:8,marginBottom:16}}>
- <strong>انتشار مستقیم؛ بدون وینزور</strong>
- <p>انتشار عکس و ویدیو از API خود شبکه‌ها انجام می‌شود. هر حساب باید یک‌بار مجوز انتشار مستقیم بدهد.</p>
+ <strong>انتشار مستقیم با مسیر جایگزین Windsor</strong>
+ <p>ابتدا API مستقیم شبکه امتحان می‌شود؛ در نبود توکن یا رد قطعی مجوز، Windsor همان محتوا را ارسال می‌کند. نتیجهٔ نامشخص باعث ارسال مجدد نمی‌شود.</p>
  <button type="button" disabled={busy} onClick={()=>void run(async()=>{const result=await api('workspace',{action:'provider-status'});setConnections(result.connections);})}>بررسی اتصال حساب‌ها</button>
- {connections&&<ul>{newsDestinations.map(p=><li key={p}>{p}: {connections[p]?.verified?'هویت حساب بررسی شد؛ مجوز انتشار هنگام ارسال کنترل می‌شود':connections[p]?.configured?'تنظیمات موجود است؛ اعتبار یا مجوز حساب نیازمند بررسی است':'حساب انتشار مستقیم هنوز متصل نشده است'}</li>)}</ul>}
+ {connections&&<ul>{newsDestinations.map(p=><li key={p}>{p}: {connections[p]?.verified?'هویت حساب بررسی شد؛ مجوز انتشار هنگام ارسال کنترل می‌شود':connections[p]?.configured?'تنظیمات موجود است؛ اعتبار یا مجوز حساب نیازمند بررسی است':connections[p]?.windsor_configured?'انتشار مستقیم متصل نیست؛ Windsor به‌عنوان جایگزین آماده است':'حساب انتشار هنوز متصل نشده است'}{connections[p]?.configured&&connections[p]?.windsor_configured?' · جایگزین Windsor فعال':''}</li>)}</ul>}
  </section>
  <section aria-label="پیش‌نمایش خبر" style={{background:'#f5faf8',padding:16,borderRadius:12}}>
  <h4 dir="auto">{brief.website?.title||report.title}</h4><p dir="auto" style={{whiteSpace:'pre-wrap'}}>{brief.website?.summary||report.subtitle}</p>

@@ -11,7 +11,7 @@ export async function POST(request:Request){
   if(!response.ok)throw Error('publish_connection_check_failed');
   const health=await response.json();
   // Never proxy secret values or raw platform responses to the browser.
-  return Response.json({provider:'direct',connections:Object.fromEntries(['instagram','facebook','linkedin'].map(p=>[p,{configured:health.connections?.[p]?.configured===true,verified:health.connections?.[p]?.verified===true}]))},{headers:newsHeaders});
+  return Response.json({provider:'direct-with-windsor-fallback',connections:Object.fromEntries(['instagram','facebook','linkedin'].map(p=>[p,{configured:health.connections?.[p]?.configured===true,verified:health.connections?.[p]?.verified===true,windsor_configured:health.connections?.[p]?.windsor_configured===true}]))},{headers:newsHeaders});
  }
  const id=assetId(b.assetId);
  if(b.action==='publish-all'){

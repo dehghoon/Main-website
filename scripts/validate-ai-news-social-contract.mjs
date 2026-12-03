@@ -37,6 +37,6 @@ console.log("AI NEWS CONTRACT OK",c.contract_id,c.version);
 
 validateSharedMarketingPolicy('contracts/marketing/ai-news-social-automation-v1.json');
 
-check(c.manual_creative_workflow?.external_publication_via_windsor_ai===false,'News must not depend on Windsor');
+check(c.manual_creative_workflow?.external_publication_via_windsor_ai===true&&c.direct_publication?.windsor_fallback?.enabled===true,'Windsor alternate provider required');
 check(c.direct_publication?.platforms?.join(',')==='instagram,facebook,linkedin','Native publication targets required');
 check(c.manual_creative_workflow?.external_publication_via_direct_platform_apis===true,'Direct platform publication required');

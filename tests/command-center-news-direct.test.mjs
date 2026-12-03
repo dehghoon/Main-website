@@ -71,6 +71,6 @@ test('HTTP success without a final LinkedIn post ID cannot claim publication',as
 });
 test('untrusted external permalinks and rejected API permissions never become confirmed links',async()=>{
  const bad=new DirectPublisher(config,async()=>Response.json({permalink:'https://evil.test/p/123'}));assert.equal(await bad.permalink(job('instagram','image'),'123456789'),null);
- const denied=new DirectPublisher(config,async()=>Response.json({error:{message:'sensitive provider text'}},{status:403}));
+ const denied=new DirectPublisher(config,async()=>Response.json({error:{code:200,message:'sensitive provider text'}},{status:403}));
  await assert.rejects(denied.publish(job('facebook','image'),['x'],{}),e=>e.message==='publish_permission_denied');
 });

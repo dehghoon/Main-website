@@ -1,6 +1,6 @@
 {
   "contract_id": "linkoteq-ai-news-social-automation",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "updated": "2026-12-02",
   "independent_from": "contracts/marketing/blog-automation-v1.json",
   "purpose": "Independent AI news for official Linkoteq social channels and the News & Updates website feed, separate from the blog workflow",
@@ -36,7 +36,7 @@
     },
     "supabase_publisher": {
       "work": [
-        "No scheduled automatic publishing; owner-directed news publication uses the native Instagram, Facebook and LinkedIn APIs through news-manual-publish. Missing direct credentials block that platform; Windsor is not a dependency.",
+        "No scheduled automatic publishing; owner-directed news publication uses the native Instagram, Facebook and LinkedIn APIs through news-manual-publish. Windsor is an alternate provider for missing direct credentials or definitive token/permission rejections; ambiguous writes must never trigger fallback.",
         "Reconcile platform IDs and avoid duplicate posts; Supabase status is not a prerequisite for owner-directed publishing"
       ]
     }
@@ -175,7 +175,7 @@
     "owner_creates_images_in_chatgpt": true,
     "publication_requires_explicit_owner_instruction": true,
     "images_may_be_attached_via_public_urls_without_supabase_storage": true,
-    "external_publication_via_windsor_ai": false,
+    "external_publication_via_windsor_ai": true,
     "do_not_require_supabase_publisher_approval_for_owner_directed_windsor_publish": false,
     "prevent_duplicate_publications": true,
     "preserve_existing_published_records": true,
@@ -260,6 +260,21 @@
     "processing": "Persist native container/media IDs. Resume only waiting-media state under an atomic claim. Persist final ID before permalink reconciliation. Never repeat an uncertain final publish request.",
     "website": "Preserve same-story card identity, image/video links, first publication time and existing idempotency checks.",
     "scope": "Owner-directed AI news workspace only; blog scheduler and legacy published records are unchanged.",
-    "readiness": "Configured is not proof of permission or successful delivery. Verify exact platform post ID and permalink before reporting live publication."
+    "readiness": "Configured is not proof of permission or successful delivery. Verify exact platform post ID and permalink before reporting live publication.",
+    "windsor_fallback": {
+      "enabled": true,
+      "trigger": [
+        "missing_direct_credentials",
+        "definitive_authentication_or_permission_rejection"
+      ],
+      "never_fallback_after": [
+        "timeout",
+        "ambiguous_write",
+        "external_id_saved"
+      ],
+      "company_accounts_only": true,
+      "one_windsor_write_per_dispatch": true,
+      "server_secret": "WINDSOR_API_KEY"
+    }
   }
 }
