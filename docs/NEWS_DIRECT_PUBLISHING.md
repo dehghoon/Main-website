@@ -1,6 +1,6 @@
 # Direct social publishing for the news workspace
 
-The existing owner-only news workspace keeps its image/video batch buttons and per-platform copy. `news-manual-publish` now calls Meta and LinkedIn directly. Windsor is not used by this function. This does not change the independent blog worker, editorial schedule, or historical publication rows.
+The existing owner-only news workspace keeps its image/video batch buttons and per-platform copy. `news-manual-publish` now calls Meta and LinkedIn directly. Windsor is the alternate provider after missing direct credentials or a definitive authentication/permission rejection, using the same approved copy, media and company accounts. Timeouts and ambiguous writes never trigger fallback. This does not change the independent blog worker, editorial schedule, or historical publication rows.
 
 ## One-time account setup
 
@@ -46,3 +46,13 @@ If a post ID was saved but card reconciliation failed, the existing dispatch rem
 - [LinkedIn Posts API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api)
 
 Tests use mocked providers and do not publish content. No credentials or verified live platform delivery are included in source control.
+
+## Windsor fallback (v1.6)
+
+Uses the existing server-only `WINDSOR_API_KEY`. No browser token or destination is accepted. The actions API is discovered before each fallback write. Native publishing remains first; missing direct credentials (while the enable flag is on), explicit Meta OAuth/permission errors or explicit LinkedIn 401/403 errors allow one Windsor attempt. Invalid media, generic errors, timeouts, malformed receipts, existing unknown dispatches and saved external IDs never permit an automatic resend. A Windsor timeout or success without one validated final post ID stays unknown for manual reconciliation. LinkedIn processing responses remain unknown and are not retried automatically.
+
+The image path preserves the five-image Instagram carousel and the Facebook/LinkedIn collage. Video uses each connector's discovered create_video_post action. Company destinations are fixed to the already connected Linkoteq accounts. Final IDs, provider and links are recorded in the same dispatch. No change to blog scheduling.
+
+Windsor analytics quota counts all connected accounts; selecting only GA4 in a query does not restore reads when the team is over quota. Do not disconnect social publishing accounts merely to free analytics capacity.
+
+References: https://windsor.ai/api-documentation (Write actions); https://mcp.windsor.ai/docs.

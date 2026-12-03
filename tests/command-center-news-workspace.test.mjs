@@ -51,24 +51,26 @@ test('website reconciliation keeps original publication date, slug and image/vid
  const after=(await db.query('select * from ai_news_website_feed')).rows[0];assert.equal(after.slug,before.slug);assert.equal(after.published_at.getTime(),before.published_at.getTime());assert.equal(after.social_links.instagram,'https://instagram.com/p/IMAGE');assert.equal(after.video_links.instagram,'https://instagram.com/reel/VIDEO');
  await db.exec('set role authenticated');await assert.rejects(db.query('select * from news_manual_dispatches'),/permission denied/);await assert.rejects(db.query(`select news_confirm_publication('00000000-0000-4000-8000-000000000002',null)`),/permission denied/);await db.close();
 });
-function publisherHarness({uncertain=false,serviceVerification=false,processing=false}={}){
+function publisherHarness({uncertain=false,serviceVerification=false,processing=false,windsorEnabled=false,permissionDenied=false,missingToken=false}={}){
  const root='https://example.supabase.co',job={id:'00000000-0000-4000-8000-000000000001',asset_id:'asset',platform:'instagram',kind:'image',status:'draft',description:'An engineering news description with enough detail for publishing.',hashtags:'#BIM',updated_at:'v1'};
  const tables={news_manual_dispatches:[job],news_workspace_media:[0,1,2,3,4,5].map(slot=>({slot,kind:'image',status:'ready',asset_id:'asset',public_url:root+'/storage/v1/object/public/blog-media/news-command-center/asset/'+slot+'.jpg'})),ai_news_social_publications:[]};
- let handler,sends=0;
+ let handler,sends=0,windsorSends=0;
  const db={rpc:async()=>({error:null}),from(table){let patch=null;const filters=[];const q={select(){return q;},order(){return q;},eq(k,v){filters.push(r=>(k==='provider_state->>phase'?r.provider_state?.phase:r[k])===v);return q;},in(k,v){filters.push(r=>v.includes(r[k]));return q;},update(p){patch=p;return q;},run(single){const matches=tables[table].filter(r=>filters.every(fn=>fn(r)));if(patch)matches.forEach(r=>Object.assign(r,patch));const result=structuredClone(matches);return {data:single?result[0]||null:result,error:null};},maybeSingle(){return Promise.resolve(q.run(true));},then(resolve,reject){return Promise.resolve(q.run(false)).then(resolve,reject);}};return q;}};
  const compile=path=>ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  const direct={exports:{}};vm.runInNewContext(compile('supabase/functions/news-manual-publish/direct.ts'),{exports:direct.exports,URL,Response,AbortSignal,Uint8Array,fetch:(...args)=>mockFetch(...args)});
  let container=0,checks=0;
  const mockFetch=async(url,options)=>{
   if(options?.method==='HEAD')return new Response(null,{status:serviceVerification?200:401});
+  if(String(url).includes('connectors.windsor.ai')){if(options?.method==='POST'){windsorSends++;return Response.json({media_id:'99999999999999'});}return Response.json([{id:'create_carousel_post'}]);}
   if(String(url).includes('/storage/'))return new Response(new Uint8Array([255,216,255,192,0,11,8,4,176,4,176,1,1,17,0,255,217]));
-  if(String(url).includes('/media_publish')){sends++;if(uncertain)throw Error('timeout');return Response.json({id:'12345678912345'});}
+  if(String(url).includes('/media_publish')){sends++;if(permissionDenied)return Response.json({error:{code:190}},{status:400});if(uncertain)throw Error('timeout');return Response.json({id:'12345678912345'});}
   if(String(url).includes('status_code'))return Response.json({status_code:processing&&checks++===0?'IN_PROGRESS':'FINISHED'});
   if(String(url).includes('permalink'))return Response.json({permalink:'https://www.instagram.com/p/ABC123/'});
   return Response.json({id:String(12345678900000+(++container))});
  };
- vm.runInNewContext(compile('supabase/functions/news-manual-publish/index.ts'),{exports:{},require:n=>n.includes('supabase-js')?{createClient:()=>db}:n==='./direct.ts'?direct.exports:{},Deno:{env:{get:n=>({SUPABASE_URL:root,SUPABASE_SERVICE_ROLE_KEY:'test-service',NEWS_DIRECT_PUBLISH_ENABLED:'true',META_PAGE_ACCESS_TOKEN:'test-meta',FACEBOOK_PAGE_ID:'1469341496252250',INSTAGRAM_ACCOUNT_ID:'17841466780429234'})[n]},serve:fn=>{handler=fn;}},Response,URL,AbortSignal,atob,fetch:mockFetch});
- return {job,get sends(){return sends;},call:(authorized=true,extra={})=>handler(new Request('https://example.test',{method:'POST',headers:{authorization:typeof authorized==='string'?authorized:authorized?'Bearer test-service':'Bearer forged','content-type':'application/json'},body:JSON.stringify({id:'00000000-0000-4000-8000-000000000001',...extra})}))};
+ const windsor={exports:{}};vm.runInNewContext(compile('supabase/functions/news-manual-publish/windsor.ts'),{exports:windsor.exports,require:()=>direct.exports,URL,Response,AbortSignal,Set,fetch:mockFetch});
+ vm.runInNewContext(compile('supabase/functions/news-manual-publish/index.ts'),{exports:{},require:n=>n.includes('supabase-js')?{createClient:()=>db}:n==='./direct.ts'?direct.exports:n==='./windsor.ts'?windsor.exports:{},Deno:{env:{get:n=>({SUPABASE_URL:root,SUPABASE_SERVICE_ROLE_KEY:'test-service',NEWS_DIRECT_PUBLISH_ENABLED:'true',WINDSOR_API_KEY:windsorEnabled?'test-windsor':'',META_PAGE_ACCESS_TOKEN:missingToken?'':'test-meta',FACEBOOK_PAGE_ID:'1469341496252250',INSTAGRAM_ACCOUNT_ID:'17841466780429234'})[n]},serve:fn=>{handler=fn;}},Response,URL,AbortSignal,atob,fetch:mockFetch});
+ return {job,get windsorSends(){return windsorSends;},get sends(){return sends;},call:(authorized=true,extra={})=>handler(new Request('https://example.test',{method:'POST',headers:{authorization:typeof authorized==='string'?authorized:authorized?'Bearer test-service':'Bearer forged','content-type':'application/json'},body:JSON.stringify({id:'00000000-0000-4000-8000-000000000001',...extra})}))};
 }
 test('publisher rejects forged credentials and concurrent clicks send exactly one real provider request',async()=>{
  const h=publisherHarness();assert.equal((await h.call(false)).status,403);assert.equal(h.sends,0);
@@ -116,4 +118,15 @@ test('prepared media resumes the same approved container once under concurrent c
  const checks=await Promise.all([h.call(true,{reconcile:true}),h.call(true,{reconcile:true})]);
  assert.deepEqual(checks.map(r=>r.status).sort(),[200,409]);assert.equal(h.sends,1);
  assert.equal((await h.call()).status,409);assert.equal(h.sends,1);
+});
+
+test('explicit auth rejection falls back once under concurrent clicks and saves the provider receipt',async()=>{
+ const h=publisherHarness({windsorEnabled:true,permissionDenied:true});
+ const results=await Promise.all([h.call(),h.call()]);assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ assert.equal(h.sends,1);assert.equal(h.windsorSends,1);assert.equal(h.job.provider_state.provider,'windsor');assert.equal(h.job.external_post_id,'99999999999999');
+ assert.equal((await h.call()).status,409);assert.equal(h.windsorSends,1);
+});
+test('configured Windsor handles missing native token but never follows an ambiguous native timeout',async()=>{
+ const missing=publisherHarness({windsorEnabled:true,missingToken:true});await missing.call();assert.equal(missing.sends,0);assert.equal(missing.windsorSends,1);
+ const timed=publisherHarness({windsorEnabled:true,uncertain:true});await timed.call();assert.equal(timed.job.status,'unknown');assert.equal(timed.windsorSends,0);
 });

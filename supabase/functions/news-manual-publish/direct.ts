@@ -1,7 +1,7 @@
 // Native platform clients. Secrets never cross the owner-only Edge boundary.
 export type Network = 'instagram'|'facebook'|'linkedin';
 export type Kind = 'image'|'video';
-export type State = {phase:string; container_id?:string; media_urn?:string; external_id?:string};
+export type State = {phase:string; container_id?:string; media_urn?:string; external_id?:string; provider?:'direct'|'windsor'};
 export type Job = {platform:Network;kind:Kind;description:string;hashtags:string};
 export type Config = {root:string;metaToken:string;pageId:string;instagramId:string;graphVersion:string;linkedinToken:string;organizationId:string;linkedinVersion:string;enabled:boolean};
 export function configuration(get:(name:string)=>string|undefined):Config {
@@ -50,7 +50,10 @@ export class DirectPublisher {
  private async json(url:string,token:string,body?:unknown,extra:Record<string,string>={}){
   const r=await this.request(url,{method:body===undefined?'GET':'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',...extra},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(45000)});
   const data=await r.json().catch(()=>null);
-  if(!r.ok||data?.error)fail(r.status===401||r.status===403?'publish_permission_denied':'publish_provider_rejected');
+  if(!r.ok||data?.error){
+   const authRejected=((r.status===401||r.status===403)&&!!(data?.error?.code||data?.code))||([400,401,403].includes(r.status)&&[10,190,200].includes(data?.error?.code));
+   fail(authRejected?'publish_permission_denied':'publish_provider_rejected');
+  }
   return {data,response:r};
  }
  private graph(path:string,body?:unknown){return this.json('https://graph.facebook.com/'+this.c.graphVersion+'/'+path,this.c.metaToken,body);}

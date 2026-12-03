@@ -1,10 +1,12 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.57.4';
 import {configuration,missing,DirectPublisher,DirectError,sourceUrl} from './direct.ts';
+import {WindsorPublisher,fallbackAllowed,windsorPermalink} from './windsor.ts';
 import type {Network,Job,State} from './direct.ts';
 const root=Deno.env.get('SUPABASE_URL')!,key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const db=createClient(root,key,{auth:{persistSession:false}});
 const config=configuration(n=>Deno.env.get(n)),publisher=new DirectPublisher(config);
+const windsor=new WindsorPublisher(Deno.env.get('WINDSOR_API_KEY')||'');
 const networks:Network[]=['instagram','facebook','linkedin'];
 const reply=(body:unknown,status=200)=>Response.json(body,{status});
 const safeError=(e:unknown)=>e instanceof DirectError?e.code:'publish_connection_failed';
@@ -25,8 +27,8 @@ Deno.serve(async req=>{
 
  const b=await req.json().catch(()=>({}));
  if(b.health===true){
-  const connections=Object.fromEntries(await Promise.all(networks.map(async p=>[p,b.verify===true?await publisher.verify(p):{configured:missing(config,p).length===0,verified:false,missing:missing(config,p)}])));
-  return reply({provider:'direct',connections});
+  const connections=Object.fromEntries(await Promise.all(networks.map(async p=>[p,{...(b.verify===true?await publisher.verify(p):{configured:missing(config,p).length===0,verified:false,missing:missing(config,p)}),windsor_configured:windsor.configured(),windsor_action_available:b.verify===true?await windsor.available({platform:p,kind:'image',description:'',hashtags:''}):false}])));
+  return reply({provider:'direct-with-windsor-fallback',connections});
  }
  if(typeof b.id!=='string'||!/^[0-9a-f-]{36}$/i.test(b.id))return reply({error:'invalid_dispatch'},400);
  const {data:job,error:lookup}=await db.from('news_manual_dispatches').select('*').eq('id',b.id).maybeSingle();
@@ -34,10 +36,11 @@ Deno.serve(async req=>{
  if(!job)return reply({error:'invalid_dispatch'},404);
  if(!networks.includes(job.platform)||!['image','video'].includes(job.kind))return reply({error:'publish_platform_unavailable'},400);
  const platform=job.platform as Network;
- if(missing(config,platform).length)return reply({error:'publish_provider_not_configured',platform,provider:'direct'},503);
+ const useWindsor=missing(config,platform).length>0&&config.enabled&&windsor.configured();
+ if(missing(config,platform).length&&!useWindsor)return reply({error:'publish_provider_not_configured',platform,provider:'direct'},503);
  // Reconciliation never creates another social post. Resume only a prepared media container.
  if(b.reconcile===true&&['submitted','published','unknown'].includes(job.status)&&job.external_post_id){
-  const url=await publisher.permalink(job as Job,job.external_post_id);
+  const url=job.provider_state?.provider==='windsor'?(windsorPermalink(platform,job.external_post_id)||job.external_post_url||await publisher.permalink(job as Job,job.external_post_id)):await publisher.permalink(job as Job,job.external_post_id);
   const {error}=await db.rpc('news_confirm_publication',{dispatch_id:job.id,post_url:url});
   return reply({status:url&&!error?'published':job.status,external_post_id:job.external_post_id,external_post_url:url,website:error?'reconciliation_required':'updated'});
  }
@@ -74,24 +77,33 @@ Deno.serve(async req=>{
   const {error}=await db.from('news_manual_dispatches').update({provider_state:state,updated_at:new Date().toISOString()}).eq('id',job.id).eq('status','processing');
   if(error)throw new DirectError('publish_state_save_failed');
  }
- let externalId:string|null=null;
+ let externalId:string|null=null,provider:'direct'|'windsor'='direct';
+ async function sendWindsor(){provider='windsor';externalId=await windsor.publish(job as Job,urls,persist);}
  try{
-  const state:State=resume?job.provider_state:await publisher.prepare(job as Job,urls,persist);
-  // Media processing can exceed an HTTP request. Save the exact container and resume from the UI.
-  if(!await publisher.ready(job as Job,state)){
-   await persist({...state,phase:'waiting-media'});
-   return reply({status:'processing',provider:'direct',resume_available:true});
+  let state:State={phase:'preparing'};
+  if(useWindsor){await sendWindsor();}else{
+   try{
+    state=resume?job.provider_state:await publisher.prepare(job as Job,urls,persist);
+    if(!await publisher.ready(job as Job,state)){
+     await persist({...state,phase:'waiting-media'});
+     return reply({status:'processing',provider:'direct',resume_available:true});
+    }
+    await persist({...state,phase:'publishing',provider:'direct'});
+    externalId=await publisher.publish(job as Job,urls,state);
+   }catch(e){
+    // Only an explicit authentication/permission rejection permits the alternate provider.
+    // Timeouts, generic errors, malformed receipts and persisted IDs never do.
+    if(!externalId&&fallbackAllowed(e)&&windsor.configured())await sendWindsor();else throw e;
+   }
   }
-  await persist({...state,phase:'publishing'});
-  externalId=await publisher.publish(job as Job,urls,state);
-  const {error:saved}=await db.from('news_manual_dispatches').update({status:'submitted',provider_state:{...state,phase:'sent',external_id:externalId},external_post_id:externalId,error_message:null,updated_at:new Date().toISOString()}).eq('id',job.id).eq('status','processing');
-  if(saved)throw new DirectError('publish_result_save_uncertain');
-  const url=await publisher.permalink(job as Job,externalId);
+  const {data:saved,error:saveError}=await db.from('news_manual_dispatches').update({status:'submitted',provider_state:{...state,phase:'sent',provider,external_id:externalId},external_post_id:externalId,error_message:null,updated_at:new Date().toISOString()}).eq('id',job.id).eq('status','processing').select('id').maybeSingle();
+  if(saveError||!saved)throw new DirectError('publish_result_save_uncertain');
+  const url=provider==='windsor'?(windsorPermalink(platform,externalId!)||await publisher.permalink(job as Job,externalId!)):await publisher.permalink(job as Job,externalId!);
   const card=await db.rpc('news_confirm_publication',{dispatch_id:job.id,post_url:url});
-  return reply({status:url&&!card.error?'published':'submitted',provider:'direct',external_post_id:externalId,external_post_url:url,website:card.error?'reconciliation_required':'updated'});
+  return reply({status:url&&!card.error?'published':'submitted',provider,external_post_id:externalId,external_post_url:url,website:card.error?'reconciliation_required':'updated'});
  }catch(e){
-  // No blind retries after an outgoing request: final creation may already have succeeded.
+  // Neither provider is retried after an ambiguous outgoing write.
   await db.from('news_manual_dispatches').update({status:'unknown',...(externalId?{external_post_id:externalId}:{}),error_message:safeError(e)+': Reconcile the existing post; do not resend.',updated_at:new Date().toISOString()}).eq('id',job.id).eq('status','processing');
-  return reply({status:externalId?'submitted':'unknown',external_post_id:externalId,error:safeError(e)});
+  return reply({status:externalId?'submitted':'unknown',provider,external_post_id:externalId,error:safeError(e)});
  }
 });
