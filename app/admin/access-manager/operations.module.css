@@ -58,9 +58,10 @@
 .mainNav button { border: 1px solid #d9e5df; border-radius: 9px; background: #fff; color: #173931; padding: 8px 10px; min-height: 40px; font: inherit; font-size: .9rem; cursor: pointer; }
 .mainNav button[aria-pressed="true"] { background: #174d40; border-color: #174d40; color: #fff; }
 .mainNav button:focus-visible { outline: 3px solid #237bb9; outline-offset: 3px; }
-.languageSwitcher{display:flex;justify-content:flex-end;gap:8px;margin:12px 0}
-.languageSwitcher button{border:1px solid #d9e5df;border-radius:10px;background:#fff;color:#173931;padding:8px 12px;min-height:42px;font:inherit;font-size:.92rem;font-weight:700;cursor:pointer}
-.languageSwitcher button[aria-pressed="true"]{background:#174d40;color:#fff;border-color:#174d40}
-.languageSwitcher button:focus-visible{outline:3px solid #237bb9;outline-offset:3px}
+.heroCopy{flex:1;min-width:0}
+.languageSwitcher{display:flex;align-items:center;gap:5px;margin-inline-start:auto;flex:0 0 auto}
+.languageSwitcher button{display:grid;place-items:center;border:1px solid #ffffff55;border-radius:9px;background:#ffffff18;color:#fff;width:36px;height:36px;min-height:36px;padding:0;font:inherit;font-size:1.1rem;line-height:1;cursor:pointer}
+.languageSwitcher button[aria-pressed="true"]{background:#ffffff38;border-color:#ffffffaa;color:#fff}
+.languageSwitcher button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 /* Readability improvements on the existing layout; preserve every original view. */
 .workspace{font-size:16px;line-height:1.75}.workspace small,.workspace .agent,.hero span{font-size:14px}.flow li{padding:16px;gap:10px;line-height:1.7}.toolPicker{gap:10px}.toolPicker button{min-height:44px}.panel{margin-block:18px}.record{margin-top:18px}.next{padding:16px;line-height:1.8}.stepDetails summary{cursor:pointer;min-height:32px;font-size:14px;color:#145f9e}.stepDetails p{font-size:14px;margin-block:8px 0}.observation{line-height:1.9}.workspace summary:focus-visible{outline:3px solid #237bb9;outline-offset:3px}.mainNav button{font-size:14px;min-height:44px}@media(max-width:600px){.flow li{flex-basis:100%}}
