@@ -1,0 +1,48 @@
+# Command Center SEO workspace
+
+Marketing → SEO adds a private owner workspace without removing existing tabs. Reports are stored in `seo_weekly_reports`; validated Lighthouse summaries are stored in `seo_lighthouse_reports`. Anonymous users and employees cannot access these tables or routes. Credentials are never included in report JSON, HTML, GitHub artifacts or errors. Native social publishing and Windsor connections are unchanged.
+
+## Direct Google setup (one-time owner action)
+
+The existing Windsor Google connection cannot be exported or silently reused. No Google credential has been provisioned by this implementation. Configure server secrets in Supabase → Edge Functions → Secrets, project `xssiwlwlsyxrwdbninqe`.
+
+For GA4 and Search Console, recommended read-only setup:
+
+1. Use an existing Google Cloud project, enable **Google Analytics Data API** and **Google Search Console API**.
+2. Create a service account and grant it **Viewer** access to GA4 property `561630872` (Linkoteq). Grant that service-account email access to Search Console property `sc-domain:linkoteq.com` with the least role that can read Search Analytics. Do not give project-wide or website write access.
+3. Store the complete service-account JSON as `SEO_GOOGLE_SERVICE_ACCOUNT_JSON` in Edge secrets. Do not send it in chat or commit it. The collector mints short-lived access tokens with only `analytics.readonly` and `webmasters.readonly` scopes. Its token endpoint is fixed to Google; an input token_uri is never trusted.
+4. Optional `SEO_GA4_PROPERTY_ID` overrides the known property after verification. No browser-supplied domains or property IDs are accepted.
+
+Alternative OAuth setup for GA4/GSC: configure `SEO_GOOGLE_CLIENT_ID`, `SEO_GOOGLE_CLIENT_SECRET`, `SEO_GOOGLE_REFRESH_TOKEN`, with the two read-only scopes. Use a properly configured production OAuth client and consent screen; testing-mode refresh tokens may expire. Never reuse a social-publishing token.
+
+For the owner's already verified Google Business Profile:
+
+1. Request/verify Business Profile API project access and enable the Performance API. Profile verification alone does not establish API project approval.
+2. Authorize the managing Google account through OAuth with `business.manage`, required by Google's performance endpoint. This integration implements only read calls, never edits, posting or review responses.
+3. Store `SEO_GOOGLE_CLIENT_ID`, `SEO_GOOGLE_CLIENT_SECRET`, a separate `SEO_BUSINESS_REFRESH_TOKEN`, and the actual profile resource `SEO_BUSINESS_LOCATION=locations/<numeric-id>` in Edge secrets. Do not guess the location ID or substitute a personal location. Business uses its own token and cannot block GA4/GSC.
+4. Use “Update report” after setup. Configured only proves presence of secrets; each source's saved request result proves whether data was accessible. Unknown credentials and missing permissions show a connection error, never zero activity.
+
+## Reporting and interpretation
+
+The common reporting window contains seven days, ending three days before the current Toronto calendar date; previous comparison is the immediately preceding seven days. Search Console requests final web-search data. Site totals are fetched separately from query/page rows; top rows and anonymized-query omissions cannot be used as exhaustive totals. CTR and position remain Google's weighted values. GA4 unique activeUsers are fetched for the whole period and are not summed from page/channel rows. Sessions per page are a dimension breakdown and may overlap; do not add them. Key events require correct GA4 key-event configuration and are not automatically sales or signups. Business impression metric categories are not unique people.
+
+Suggestions cite the source and evidence. Low CTR opportunities use at least 50 impressions, average position 4–20 and CTR under 3%; this is a review heuristic, not proof of a defect. A 20% click drop is flagged without attributing a cause. No automatic page edits, SEO claims or ranking guarantees are made.
+
+The independent HTML check checks title/description/canonical/H1 presence and status for five fixed public URLs. It is explicitly not Lighthouse, full indexing coverage, backlink analysis or Core Web Vitals field data.
+
+## Free Lighthouse audit
+
+`.github/workflows/seo-weekly-audit.yml` runs the free open-source Lighthouse 13.6.0 CLI on five fixed URLs, mobile and desktop, uploading only `summary.json` as `linkoteq-seo-lighthouse` (90-day retention). GitHub Actions execution is subject to the repository/account's included minutes; no paid SEO API is required. No Google/private analytics secrets enter the workflow. The dashboard imports the artifact over the existing server-side GitHub integration, validates destinations, score ranges and schema, and caches it in the private table. Signed blob downloads never receive the GitHub token. Laboratory scores are not ranking scores or a replacement for field data. Failed page/device runs remain visible and never become zero scores.
+
+Manual buttons: Update report; Start technical audit; Retrieve audit result. An atomic one-hour claim avoids duplicate CI runs. Report refresh claims have a ten-minute cooldown and recover abandoned runs after that interval. Server-side collection and reconciliation never publish or alter the website's content.
+
+## Weekly execution
+
+A separate authorized ChatGPT weekly SEO task triggers the fixed `main` audit workflow and the private Google collection endpoint, then imports the same run's artifact when ready. It uses the existing Vault `marketing_publisher_service_jwt` server-side via pg_net, never prints its value, and never upgrades a plan or disconnects Windsor accounts. The website POST route accepts verified service-role runner JWTs in addition to the normal owner flow; decoded claims alone do not authorize a runner. GET remains owner-only. The scheduler operates even while the Command Center is closed. Partial reports remain available when Google access is not configured. This does not change the existing website/LinkedIn feedback task.
+
+## API references
+
+- https://developers.google.com/analytics/devguides/reporting/data/v1/quickstart
+- https://developers.google.com/webmaster-tools/v1/how-tos/authorizing
+- https://developers.google.com/my-business/reference/performance/rest/v1/locations/fetchMultiDailyMetricsTimeSeries
+- https://github.com/GoogleChrome/lighthouse

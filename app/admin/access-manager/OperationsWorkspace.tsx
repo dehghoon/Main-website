@@ -7,6 +7,7 @@ import GitHubMaintenance from "./GitHubMaintenance";
 import { additionalDevelopmentTools } from "@/lib/command-center/development-tools";
 import BlogReports from "./BlogReports";
 import NewsReports from "./NewsReports";
+import SeoWorkspace from "./SeoWorkspace";
 import styles from "./operations.module.css";
 
 type Tool = {
@@ -287,7 +288,7 @@ export default function OperationsWorkspace({ token, employee = false, previewSn
   const [snapshot, setSnapshot] = useState<Snapshot | null>(previewSnapshot ?? null);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState(employee ? (previewSnapshot?.tools[0]?.tool ?? "") : "3D Model");
-  const [marketing, setMarketing] = useState<"blog" | "news" | "video">("blog");
+  const [marketing, setMarketing] = useState<"blog" | "news" | "video" | "seo">("blog");
 
   useEffect(() => {
     if (previewSnapshot) return;
@@ -412,6 +413,7 @@ export default function OperationsWorkspace({ token, employee = false, previewSn
       <div className={styles.toolPicker} aria-label="انتخاب گردش‌کار بازاریابی">
         <button type="button" aria-pressed={marketing === "blog"} onClick={() => setMarketing("blog")}>وبلاگ و شبکه‌های اجتماعی</button>
         <button type="button" aria-pressed={marketing === "news"} onClick={() => setMarketing("news")}>اخبار فناوری</button>
+        <button type="button" aria-pressed={marketing === "seo"} onClick={() => setMarketing("seo")}>سئو و گزارش هفتگی</button>
         <button type="button" aria-pressed={marketing === "video"} onClick={() => setMarketing("video")}>ویدیو و آموزش</button>
       </div>
       {marketing === "blog" && <>
@@ -422,6 +424,7 @@ export default function OperationsWorkspace({ token, employee = false, previewSn
         <ol className={styles.flow}>{["خبر و منبع اولیه", "پیش‌نویس کپشن و طرح تصویر", "بازبینی و دستور انتشار مالک", "ثبت لینک پست و ویدیو"].map(item => <li key={item}>{item}</li>)}</ol>
         <div dir="ltr" lang="en" className={styles.report}>{previewSnapshot ? <p>گزارش‌های واقعی پس از ورود مالک بارگذاری می‌شوند؛ این بخش حفظ شده است.</p> : <NewsReports token={token}/>}</div>
       </>}
+      {marketing === "seo" && <SeoWorkspace token={token} preview={!!previewSnapshot}/>}
       {marketing === "video" && <>
         <ol className={styles.flow}>{["انتخاب موضوع و تهیهٔ سناریو", "تحویل سناریو به Muse / Google Flow", "بازبینی پیش‌نمایش", "ثبت لینک خروجی یا آموزش"].map(item => <li key={item}>{item}</li>)}</ol>
         <p>وضعیت اتصال: اجرای خودکار Muse و Flow در این محیط تأیید نشده است. لینک‌های ثبت‌شدهٔ ویدیو در بخش اخبار قابل مشاهده‌اند.</p>
