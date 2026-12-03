@@ -313,7 +313,7 @@ export default function OperationsWorkspace({ token, employee = false, previewSn
   const tools = [...(snapshot?.tools ?? []), ...(employee ? [] : additionalDevelopmentTools)];
   const tool = tools.find(item => item.tool === selected);
   const evidence = toolEvidence[selected];
-  return <section className={styles.workspace} dir="rtl" lang="fa" aria-label="محیط کاری لینکوتک">
+  return <section className={styles.workspace} aria-label="محیط کاری لینکوتک">
     <header className={styles.hero}>
       <div className={styles.heroIcon}><Layers3 aria-hidden="true" /></div>
       <div><span>LINKOTEQ COMMAND CENTER</span><h1>محیط کاری لینکوتک</h1>

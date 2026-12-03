@@ -46,7 +46,7 @@ export default function EmployeeScopedAccess({ token, preview }: { token: string
     } catch (e) { setMessage(e instanceof Error ? e.message : 'تغییر ناموفق'); }
     finally { setBusy(false); }
   }
-  return <section dir="rtl" lang="fa" style={{ marginBlock: 24 }}>
+  return <section style={{ marginBlock: 24 }}>
     <h3>مدیریت دسترسی کارمندهای تأییدشده</h3>
     <p>دسترسی واقعی GitHub فقط برای دو مخزن GPT6 و GPT7 در Linko-teq تنظیم می‌شود. دسترسی Operations برای هر ابزار جداست.</p>
     <p><a href="/employee/operations">ورودی Operations کارکنان</a></p>

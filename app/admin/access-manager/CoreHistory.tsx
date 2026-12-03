@@ -36,7 +36,7 @@ export default function CoreHistory({ data, token }: { data: typeof history; tok
     }
   }
 
-  return <section className={styles.workspace} dir="rtl" lang="fa">
+  return <section className={styles.workspace}>
     <div className={styles.panel}>
       <h3>وضعیت Structural Core</h3>
       <p><strong>{stages[data.current.stage]}</strong> · <bdi>{data.current.releaseTag}</bdi> · قرارداد <bdi>{data.current.contractVersion}</bdi></p>
