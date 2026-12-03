@@ -320,7 +320,7 @@ export default function OperationsWorkspace({ token, employee = false, previewSn
         <p>هماهنگی عامل‌ها، توسعهٔ ابزارهای مهندسی و بازاریابی</p></div>
       {onLanguageChange && <div className={styles.languageSwitcher} role="group" aria-label="Page language">
         <button type="button" lang="en" dir="ltr" aria-label={language === "fa" ? "تغییر به انگلیسی" : "Switch to English"} aria-pressed={language === "en"} onClick={() => onLanguageChange("en")}>🇬🇧</button>
-        <button type="button" lang="fa" dir="rtl" aria-label={language === "fa" ? "فارسی" : "Persian"} aria-pressed={language === "fa"} onClick={() => onLanguageChange("fa")}>🇮🇷</button>
+        <button type="button" lang="fa" dir="rtl" aria-label={language === "fa" ? "فارسی" : "Switch to Persian"} aria-pressed={language === "fa"} onClick={() => onLanguageChange("fa")}>🇮🇷</button>
       </div>}
     </header>
 
