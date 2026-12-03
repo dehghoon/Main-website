@@ -222,17 +222,13 @@ export default function AccessManager() {
  }
  return <main ref={localeRoot} data-command-center-language-root className="authShell" lang={language} dir={language==="fa"?"rtl":"ltr"} style={{padding:"32px 16px"}}><section className="authCard" style={{maxWidth:1240,width:"100%"}}>
  <a href="/">← Linkoteq</a>{!(state==="allowed"&&section==="Operations")&&<><span className="eyebrow">Administration</span><h1>Linkoteq Command Center</h1></>}
- <div className={styles.languageSwitcher} role="group" aria-label="Page language">
-  <button type="button" lang="en" dir="ltr" aria-pressed={language==="en"} onClick={()=>chooseLanguage("en")}>🇬🇧 English</button>
-  <button type="button" lang="fa" dir="rtl" aria-pressed={language==="fa"} onClick={()=>chooseLanguage("fa")}>🇮🇷 فارسی</button>
- </div>
  {state==="loading"&&<p role="status">Checking Command Center access…</p>}
  {state==="denied"&&<p role="alert">You don't have access to this page. <a href="/customer-login">Sign in</a></p>}
  {state==="error"&&<p role="alert">Unable to verify access. Please try again later.</p>}
- {state==="allowed"&&!owner&&<OperationsWorkspace token={token} employee />}
+ {state==="allowed"&&!owner&&<OperationsWorkspace token={token} employee language={language} onLanguageChange={chooseLanguage} />}
  {state==="allowed"&&owner&&<><nav aria-label="Command Center sections" className={styles.mainNav}>
  {["Operations",...sections.filter(s=>s!=="Operations")].map(s=><button key={s} type="button" aria-pressed={section===s} onClick={()=>{setSection(s as (typeof sections)[number]);setGrantPermission("");setGrantMessage("");if(s==="Employees")void loadLabeling();if(s==="Employees"||s==="Timesheet"||s==="Weblog")void loadCatalog();if(s==="Timesheet")void loadTimesheet();if(s==="Pro Rewards")void loadRewards();if(s==="Beta Access")void loadToolRequests();}}>{s}</button>)}</nav>
- {(["Owner Approval Inbox","Structural Core","Operations"] as string[]).includes(section)?<CommandCenter token={token} section={section} onAccess={s=>{setSection(s as (typeof sections)[number]);if(s==="Beta Access")void loadToolRequests();if(s==="Pro Rewards")void loadRewards();if(s==="Employees"){void loadCatalog();void loadLabeling();}}}/>:section==="Customer Discovery"?<section><h2>Customer Discovery responses</h2>{error&&<p role="alert">{error}</p>}
+ {(["Owner Approval Inbox","Structural Core","Operations"] as string[]).includes(section)?<CommandCenter token={token} section={section} language={language} onLanguageChange={chooseLanguage} onAccess={s=>{setSection(s as (typeof sections)[number]);if(s==="Beta Access")void loadToolRequests();if(s==="Pro Rewards")void loadRewards();if(s==="Employees"){void loadCatalog();void loadLabeling();}}}/>:section==="Customer Discovery"?<section><h2>Customer Discovery responses</h2>{error&&<p role="alert">{error}</p>}
  <p>{data?.total??0} submissions</p>{data?.responses.map(item=><article key={item.id} style={{border:"1px solid #ccd8e0",borderRadius:12,padding:16,margin:"12px 0",overflowWrap:"anywhere"}}>
  <h3>{item.full_name||"Unnamed respondent"}</h3><p>{item.company_name||"No company"} · {new Date(item.created_at).toLocaleString()}</p>
  <p>Email: {item.email||"—"} · Phone: {item.phone||"—"}</p><details><summary>View answers</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(item.response,null,2)}</pre></details></article>)}
