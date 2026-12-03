@@ -21,7 +21,7 @@ export default function PrivacyPolicyPage() {
         <h1>Privacy Policy</h1>
         <p className={styles.updated}><strong>Effective date:</strong> December 3, 2026</p>
 
-        <p>This Privacy Policy explains how Linkoteq (“Linkoteq,” “we,” or “us”) handles personal information through <a href="https://www.linkoteq.com">www.linkoteq.com</a>, our engineering software, online tools, support channels, and related integrations. We aim to handle personal information in accordance with Canada’s Personal Information Protection and Electronic Documents Act (PIPEDA) where it applies, and other applicable privacy laws.</p>
+        <p>This Privacy Policy explains how Linkoteq Technology Inc. (“Linkoteq,” “we,” or “us”) handles personal information through <a href="https://www.linkoteq.com">www.linkoteq.com</a>, our engineering software, online tools, support channels, and related integrations. Linkoteq Technology Inc. is a corporation incorporated under the Canada Business Corporations Act (corporation number 1842212-5). We aim to handle personal information in accordance with Canada’s Personal Information Protection and Electronic Documents Act (PIPEDA) where it applies, and other applicable privacy laws.</p>
 
         <h2>Information we collect</h2>
         <p>Depending on how you use Linkoteq, we may collect:</p>

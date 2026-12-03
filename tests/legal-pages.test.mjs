@@ -11,6 +11,8 @@ test("privacy page is public, canonical, and discloses privacy/data practices", 
   assert.match(privacy, /https:\/\/www\.linkoteq\.com\/privacy-policy/);
   assert.match(privacy, /robots: \{ index: true, follow: true \}/);
   assert.match(privacy, /PIPEDA/);
+  assert.match(privacy, /Linkoteq Technology Inc\./);
+  assert.match(privacy, /1842212-5/);
   assert.match(privacy, /Google Analytics 4/);
   assert.match(privacy, /Search Console/);
   assert.match(privacy, /Google Business Profile/);
@@ -26,6 +28,8 @@ test("terms page is public and includes engineering and Google-data terms", () =
   assert.match(terms, /https:\/\/www\.linkoteq\.com\/terms-of-service/);
   assert.match(terms, /robots: \{ index: true, follow: true \}/);
   assert.match(terms, /qualified professional engineer/);
+  assert.match(terms, /Linkoteq Technology Inc\./);
+  assert.match(terms, /1842212-5/);
   assert.match(terms, /independently reviewing the output/);
   assert.match(terms, /API Services User Data Policy/);
   assert.match(terms, /internal SEO reporting/);

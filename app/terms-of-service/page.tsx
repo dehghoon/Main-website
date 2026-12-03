@@ -21,7 +21,7 @@ export default function TermsOfServicePage() {
         <h1>Terms of Service</h1>
         <p className={styles.updated}><strong>Effective date:</strong> December 3, 2026</p>
 
-        <p>These Terms of Service (“Terms”) apply when you access or use the Linkoteq website at <a href="https://www.linkoteq.com">www.linkoteq.com</a>, its software, engineering tools, reports, and integrations (“Services”). By using the Services, you agree to these Terms. If you do not agree, do not use the Services.</p>
+        <p>These Terms of Service (“Terms”) apply when you access or use the Linkoteq website at <a href="https://www.linkoteq.com">www.linkoteq.com</a>, its software, engineering tools, reports, and integrations (“Services”). The Services are provided by Linkoteq Technology Inc., a corporation incorporated under the Canada Business Corporations Act (corporation number 1842212-5) (“Linkoteq,” “we,” or “us”). By using the Services, you agree to these Terms. If you do not agree, do not use the Services.</p>
 
         <h2>Who may use the Services and account security</h2>
         <p>You must have authority to accept these Terms for yourself and any organization whose information you submit. You are responsible for keeping account credentials secure, maintaining accurate account information, and activity performed through your account. Notify us promptly if you believe your account or project information has been accessed without permission.</p>
