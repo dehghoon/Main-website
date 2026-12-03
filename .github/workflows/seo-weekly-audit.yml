@@ -1,5 +1,13 @@
 name: SEO Lighthouse audit
 on:
+  schedule:
+    # Monday before the Toronto morning report, in both standard and daylight time.
+    - cron: '0 10 * * 1'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/seo-weekly-audit.yml'
+      - 'scripts/seo/**'
   workflow_dispatch:
 permissions:
   contents: read

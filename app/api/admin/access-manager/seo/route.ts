@@ -16,7 +16,8 @@ export async function POST(request:Request){try{
   // Avoid launching multiple costly audits from double clicks or repeated task wake-ups.
   const claim=await db.rpc('seo_claim_audit');if(claim.error)throw Error('seo_audit_claim_failed');
   if(!claim.data)return Response.json({status:'recent_audit_available'},{headers:privateHeaders});
-  await runLighthouse();return Response.json({status:'audit_started'},{headers:privateHeaders});
+  try{await runLighthouse();}catch(e){if(e instanceof Error&&e.message==='seo_github_access_required')return Response.json({status:'manual_audit_required'},{headers:privateHeaders});throw e;}
+  return Response.json({status:'audit_started'},{headers:privateHeaders});
  }
  if(b.action==='sync-audit'){
   const audit=await latestLighthouse();if(!audit)return Response.json({status:'audit_not_ready'},{headers:privateHeaders});
