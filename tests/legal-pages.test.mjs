@@ -8,7 +8,11 @@ const homepage = await readFile(new URL("../app/page.tsx", import.meta.url), "ut
 const sitemap = await readFile(new URL("../app/sitemap.ts", import.meta.url), "utf8");
 
 test("privacy page is public, canonical, and discloses privacy/data practices", () => {
-  assert.match(privacy, /https:\/\/www\.linkoteq\.com\/privacy-policy/);
+  assert.match(privacy, /const siteOrigin = "https:\/\/www\.linkoteq\.com"/);
+  assert.match(privacy, /new URL\("\/privacy-policy", siteOrigin\)/);
+  assert.match(privacy, /metadataBase: new URL\(siteOrigin\)/);
+  assert.match(privacy, /application\/ld\+json/);
+  assert.match(privacy, /"@type": "WebPage"/);
   assert.match(privacy, /robots: \{ index: true, follow: true \}/);
   assert.match(privacy, /PIPEDA/);
   assert.match(privacy, /Linkoteq Technology Inc\./);
@@ -18,6 +22,11 @@ test("privacy page is public, canonical, and discloses privacy/data practices", 
   assert.match(privacy, /Google Business Profile/);
   assert.match(privacy, /internal SEO reporting/);
   assert.match(privacy, /API Services User Data Policy/);
+  assert.match(privacy, /Google API data and Limited Use/);
+  assert.match(privacy, /data brokers or advertising platforms/);
+  assert.match(privacy, /explicit opt-in/);
+  assert.match(privacy, /cached reporting metrics/);
+  assert.match(privacy, /On this page/);
   assert.match(privacy, /retention/i);
   assert.match(privacy, /delete/i);
   assert.match(privacy, /admin@linkoteq\.com/);
@@ -25,12 +34,21 @@ test("privacy page is public, canonical, and discloses privacy/data practices", 
 });
 
 test("terms page is public and includes engineering and Google-data terms", () => {
-  assert.match(terms, /https:\/\/www\.linkoteq\.com\/terms-of-service/);
+  assert.match(terms, /const siteOrigin = "https:\/\/www\.linkoteq\.com"/);
+  assert.match(terms, /new URL\("\/terms-of-service", siteOrigin\)/);
+  assert.match(terms, /metadataBase: new URL\(siteOrigin\)/);
+  assert.match(terms, /application\/ld\+json/);
+  assert.match(terms, /"@type": "WebPage"/);
   assert.match(terms, /robots: \{ index: true, follow: true \}/);
-  assert.match(terms, /qualified professional engineer/);
+  assert.match(terms, /licensed professional engineer/);
+  assert.match(terms, /P\.Eng\., P\.E\./);
+  assert.match(terms, /structural drawing sheets/);
+  assert.match(terms, /building-code requirements/);
+  assert.match(terms, /peer review/);
+  assert.match(terms, /general-purpose public AI models/);
   assert.match(terms, /Linkoteq Technology Inc\./);
   assert.match(terms, /1842212-5/);
-  assert.match(terms, /independently reviewing the output/);
+  assert.match(terms, /independently checked and approved/);
   assert.match(terms, /API Services User Data Policy/);
   assert.match(terms, /internal SEO reporting/);
   assert.match(terms, /Nothing in these Terms excludes or limits/);
