@@ -21,10 +21,10 @@ export function parsePublicHTML(html,url){
  return {url,title,description,headings,topics,prices,pricing:pricing?.url||null,products:products?.url||null};
 }
 async function getPage(start,base){
- let url=start;
+ let url=start;const signal=AbortSignal.timeout(12000);
  for(let redirects=0;redirects<4;redirects++){
   const safe=allowedPublicURL(url,base);if(!safe)throw Error('outside_reviewed_host');
-  const response=await fetch(safe,{redirect:'manual',signal:AbortSignal.timeout(10000),headers:{'User-Agent':'Linkoteq-public-competitor-audit/1.0','Accept':'text/html'}});
+  const response=await fetch(safe,{redirect:'manual',signal,headers:{'User-Agent':'Linkoteq-public-competitor-audit/1.0','Accept':'text/html'}});
   if([301,302,303,307,308].includes(response.status)){url=new URL(response.headers.get('location')||'',safe).href;await response.body?.cancel();continue;}
   if(!response.ok||!response.headers.get('content-type')?.includes('text/html')||!response.body)throw Error('public_page_unavailable');
   const reader=response.body.getReader();let size=0;const chunks=[];try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>MAX_BYTES)throw Error('page_too_large');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
