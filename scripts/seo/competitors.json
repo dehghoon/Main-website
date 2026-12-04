@@ -5,15 +5,43 @@
     "baseline": true
   },
   {
+    "name": "Jabacus",
+    "url": "https://www.jabacus.com/"
+  },
+  {
+    "name": "AGS Software",
+    "url": "https://www.agssoftware.ca/"
+  },
+  {
+    "name": "WebStructural",
+    "url": "https://webstructural.com/"
+  },
+  {
+    "name": "Calcs.com",
+    "url": "https://calcs.com/"
+  },
+  {
+    "name": "StruCalc",
+    "url": "https://strucalc.com/"
+  },
+  {
+    "name": "ENERCALC",
+    "url": "https://enercalc.com/"
+  },
+  {
     "name": "SkyCiv",
     "url": "https://skyciv.com/"
   },
   {
-    "name": "Dlubal",
-    "url": "https://www.dlubal.com/en"
+    "name": "RISA",
+    "url": "https://risa.com/"
   },
   {
-    "name": "eduBeam",
-    "url": "https://run.edubeam.app/"
+    "name": "CISC Cloud Solutions",
+    "url": "https://www.cisc-icca.ca/technical-resources/ask-an-engineer/"
+  },
+  {
+    "name": "ForteWEB",
+    "url": "https://www.weyerhaeuser.com/woodproducts/software-learning/forte-software"
   }
 ]
