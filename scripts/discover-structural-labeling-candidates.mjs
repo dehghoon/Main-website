@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { unzipSync } from "fflate";
 
-const OWNER = "dehghoon";
+const OWNER = "Linko-teq";
+const TOKEN = process.env.DETECTION_READ_TOKEN?.trim();
 const REPO = "linkoteq-structural-detection";
 const RUNS_REF = process.env.DETECTION_RUNS_REF || "qa-review-artifacts";
 const RUNS_PATH = process.env.DETECTION_RUNS_PATH || "runs";
@@ -14,13 +15,14 @@ function headers() {
   return {
     Accept: "application/vnd.github+json",
     "User-Agent": "linkoteq-labeling-discovery",
-    ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
+    ...(TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {}),
   };
 }
 
 async function api(path) {
   const response = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}${path}`, {
     headers: headers(),
+    signal: AbortSignal.timeout(30000),
   });
   if (!response.ok) {
     throw new Error(`GitHub ${response.status} ${path}: ${(await response.text()).slice(0, 300)}`);
@@ -37,8 +39,8 @@ async function treeForRef(ref) {
 }
 
 async function rawBytes(ref, path) {
-  const url = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${encodeURIComponent(ref)}/${path.split("/").map(encodeURIComponent).join("/")}`;
-  const response = await fetch(url, { headers: process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {} });
+  const url = `https://api.github.com/repos/${OWNER}/${REPO}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`;
+  const response = await fetch(url, { headers: { ...headers(), Accept: "application/vnd.github.raw+json" }, signal: AbortSignal.timeout(60000) });
   if (!response.ok) throw new Error(`Download ${response.status}: ${ref}:${path}`);
   return new Uint8Array(await response.arrayBuffer());
 }
@@ -46,6 +48,7 @@ async function rawBytes(ref, path) {
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 async function main() {
+  if (!TOKEN) throw new Error("DETECTION_READ_TOKEN is required for private historical discovery");
   const runTree = await treeForRef(RUNS_REF);
   const runPrefix = `${RUNS_PATH}/`;
   const runIds = [...new Set(
