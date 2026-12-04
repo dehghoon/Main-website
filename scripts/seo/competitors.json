@@ -1,0 +1,19 @@
+[
+  {
+    "name": "Linkoteq",
+    "url": "https://www.linkoteq.com/",
+    "baseline": true
+  },
+  {
+    "name": "SkyCiv",
+    "url": "https://skyciv.com/"
+  },
+  {
+    "name": "Dlubal",
+    "url": "https://www.dlubal.com/en"
+  },
+  {
+    "name": "eduBeam",
+    "url": "https://run.edubeam.app/"
+  }
+]
