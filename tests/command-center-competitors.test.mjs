@@ -8,7 +8,10 @@ test('competitor audit is independent of Monday SEO and excludes credentials',()
  assert.match(workflow,/0 11 \* \* 3/);
  assert.match(read('.github/workflows/seo-weekly-audit.yml'),/0 10 \* \* 1/);
  assert.match(workflow,/linkoteq-competitor-lighthouse/);
- assert.doesNotMatch(workflow,/secrets\.|SUPABASE|GOOGLE_CLIENT/);
+ assert.doesNotMatch(workflow,/SUPABASE|GOOGLE_CLIENT/);
+ const secretRefs=[...workflow.matchAll(/secrets\.([A-Z_]+)/g)].map(x=>x[1]);assert.deepEqual(secretRefs.sort(),['DATAFORSEO_LOGIN','DATAFORSEO_PASSWORD','DATAFORSEO_REPORT_SECRET']);
+ assert.match(workflow,/if: github.event_name == 'schedule'/);
+ assert.doesNotMatch(read('scripts/seo/run-competitor-audit.mjs'),/marketData|DATAFORSEO|market\.json/);
  const targets=JSON.parse(read('scripts/seo/competitors.json'));
  assert.equal(targets.filter(t=>t.baseline).length,1);
  assert.equal(targets.length,11);
@@ -47,4 +50,4 @@ test('public competitor observations are bounded and source-linked',()=>{
  assert.match(workflow,/workflow_dispatch:/);assert.match(workflow,/branches: \[main\]/);
 });
 
-test('competitor tables have scoped responsive layouts and explicit unavailable market data',()=>{const ui=read('app/admin/access-manager/CompetitorWorkspace.tsx');const css=read('app/admin/access-manager/seo.module.css');for(const cls of ['competitorRoot','technicalTable','intelligenceTable','trendTable','trafficTable','queryTable']){assert.ok(ui.includes('styles.'+cls));assert.ok(css.includes('.'+cls));}assert.match(css,/\.competitorRoot \.scroll\{[^}]*overflow-x:auto/);assert.match(ui,/Estimated monthly visits/);assert.match(ui,/Ranked organic keywords/);assert.match(ui,/No provider is connected to this dashboard/);assert.match(ui,/Observed page phrases are content evidence only, not ranked keywords/);});
+test('competitor tables have scoped responsive layouts and explicit unavailable market data',()=>{const ui=read('app/admin/access-manager/CompetitorWorkspace.tsx');const css=read('app/admin/access-manager/seo.module.css');for(const cls of ['competitorRoot','technicalTable','intelligenceTable','trendTable','trafficTable','queryTable']){assert.ok(ui.includes('styles.'+cls));assert.ok(css.includes('.'+cls));}assert.match(css,/\.competitorRoot \.scroll\{[^}]*overflow-x:auto/);assert.match(ui,/Estimated monthly organic traffic/);assert.match(ui,/Ranked organic keywords/);assert.match(ui,/No private market report yet/);assert.match(ui,/Observed page phrases are content evidence only, not ranked keywords/);});
