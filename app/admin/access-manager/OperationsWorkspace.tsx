@@ -283,7 +283,7 @@ const tabs = [
   { id: "github", label: "وضعیت و پاک‌سازی GitHub", icon: GitPullRequest },
 ] as const;
 
-export default function OperationsWorkspace({ token, employee = false, previewSnapshot }: { token: string; employee?: boolean; previewSnapshot?: Snapshot }) {
+export default function OperationsWorkspace({ token, employee = false, previewSnapshot, language, onLanguageChange }: { token: string; employee?: boolean; previewSnapshot?: Snapshot; language?: "en" | "fa"; onLanguageChange?: (language: "en" | "fa") => void }) {
   const [view, setView] = useState<View>(employee ? "tools" : "coordination");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(previewSnapshot ?? null);
   const [failed, setFailed] = useState(false);
@@ -313,11 +313,15 @@ export default function OperationsWorkspace({ token, employee = false, previewSn
   const tools = [...(snapshot?.tools ?? []), ...(employee ? [] : additionalDevelopmentTools)];
   const tool = tools.find(item => item.tool === selected);
   const evidence = toolEvidence[selected];
-  return <section className={styles.workspace} dir="rtl" lang="fa" aria-label="محیط کاری لینکوتک">
+  return <section className={styles.workspace} aria-label="محیط کاری لینکوتک">
     <header className={styles.hero}>
       <div className={styles.heroIcon}><Layers3 aria-hidden="true" /></div>
-      <div><span>LINKOTEQ COMMAND CENTER</span><h1>محیط کاری لینکوتک</h1>
+      <div className={styles.heroCopy}><span>LINKOTEQ COMMAND CENTER</span><h1>محیط کاری لینکوتک</h1>
         <p>هماهنگی عامل‌ها، توسعهٔ ابزارهای مهندسی و بازاریابی</p></div>
+      {onLanguageChange && <div className={styles.languageSwitcher} role="group" aria-label="Page language">
+        <button type="button" lang="en" dir="ltr" aria-label={language === "fa" ? "تغییر به انگلیسی" : "Switch to English"} aria-pressed={language === "en"} onClick={() => onLanguageChange("en")}>🇬🇧</button>
+        <button type="button" lang="fa" dir="rtl" aria-label={language === "fa" ? "فارسی" : "Switch to Persian"} aria-pressed={language === "fa"} onClick={() => onLanguageChange("fa")}>🇮🇷</button>
+      </div>}
     </header>
 
     <nav className={styles.tabs} aria-label="نماهای محیط کاری">

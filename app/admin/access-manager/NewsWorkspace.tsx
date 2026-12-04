@@ -69,7 +69,7 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  });}
  const statusLabels:Record<string,string>={submitted:'ارسال ثبت شد؛ لینک پست را بررسی کنید',published:'منتشرشده',processing:'در حال ارسال؛ دوباره ارسال نمی‌شود',unknown:'نتیجه نامشخص؛ ابتدا پست موجود را بررسی کنید',existing_published:'قبلاً منتشرشده؛ دوباره ارسال نشد',existing_processing:'ارسال قبلی در جریان است',blocked:'ارسال انجام نشد',draft_save_failed:'ذخیرهٔ پیش‌نویس ناموفق',changed_refresh_required:'وضعیت تغییر کرده؛ تازه‌سازی کنید'};
  return <details style={{marginTop:16}}><summary style={{fontWeight:700,cursor:'pointer'}}>پیش‌نمایش پیش‌نویس، رسانه‌ها و انتشار</summary>
- <div dir="rtl" style={{fontSize:14,lineHeight:1.8,paddingTop:16}}>
+ <div style={{fontSize:14,lineHeight:1.8,paddingTop:16}}>
  <section aria-label="اتصال مستقیم شبکه‌ها" style={{padding:12,background:'#eef6f3',borderRadius:8,marginBottom:16}}>
  <strong>انتشار مستقیم با مسیر جایگزین Windsor</strong>
  <p>ابتدا API مستقیم شبکه امتحان می‌شود؛ در نبود توکن یا رد قطعی مجوز، Windsor همان محتوا را ارسال می‌کند. نتیجهٔ نامشخص باعث ارسال مجدد نمی‌شود.</p>

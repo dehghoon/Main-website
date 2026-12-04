@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { inventory, inspect } from '@/lib/command-center/github-maintenance';
 import styles from './operations.module.css';
+import { formatCommandCenterDate } from './locale-utils';
 type Inventory = Awaited<ReturnType<typeof inventory>> & { accessLevel?: number };
 type Review = Awaited<ReturnType<typeof inspect>>;
 const errorText = (error: unknown) => {
@@ -20,7 +21,7 @@ const errorText = (error: unknown) => {
   return messages[code] ?? 'درخواست انجام نشد؛ اتصال یا مجوز دسترسی را بررسی و دوباره امتحان کنید.';
 };
 const api = '/api/admin/access-manager/github-maintenance';
-const date = (value: string | null) => value ? new Date(value).toLocaleDateString('fa-IR', { timeZone: 'America/Toronto' }) : 'نامشخص';
+const date = (value: string | null) => value ? formatCommandCenterDate(value, true) : 'نامشخص';
 const recommendations: Record<string, string> = {
   'merged-delete-candidate': 'کاندید حذف: تغییر تازهٔ ادغام‌نشده شناسایی نشد یا همین سرشاخه در PR مرج شده است.',
   'no-unique-commits-review-close': 'کامیت اختصاصی باقی نمانده؛ بررسی برای بستن PR پیشنهاد می‌شود.',
@@ -110,7 +111,7 @@ export default function GitHubMaintenance({ token, repository }: { token: string
     } catch (error) { setMessage(errorText(error)); setConfirmed(false); }
     finally { setBusy(false); }
   }
-  return <section className={styles.panel} aria-label={repository ? `وضعیت و پاک‌سازی ${repository}` : "وضعیت و پاک‌سازی مخزن‌ها"}>
+  return <section className={styles.panel} aria-label="وضعیت و پاک‌سازی GitHub">
     <h2>وضعیت و پاک‌سازی GitHub · {repository ? <bdi>{repository.split('/')[1]}</bdi> : 'همهٔ مخزن‌های ثبت‌شده'}</h2>
     <p>PR باز، برنچ باقی‌مانده و تغییرات نسبت به شاخهٔ اصلی. هیچ موردی خودکار بسته، حذف یا مرج نمی‌شود. قدیمی بودن و CI سبزِ گذشته به معنی بی‌نیازی یا امن بودن مرج نیست.</p>
     <button type="button" disabled={busy} onClick={() => { setMessage(''); setRevision(v => v + 1); }}>{repository ? 'به‌روزرسانی وضعیت این ابزار' : 'خواندن دوبارهٔ همهٔ مخزن‌ها'}</button>

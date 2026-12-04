@@ -1,16 +1,22 @@
 "use client";
 import { ENGINEERING_TOOLS } from "../../../lib/tool-access/catalog";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import AccessRequestsPanel from "../../owner/access-requests/AccessRequestsPanel";
 import EmployeeScopedAccess from "./EmployeeScopedAccess";
 import CommandCenter from "./CommandCenter";
 import OperationsWorkspace from "./OperationsWorkspace";
 import styles from "./operations.module.css";
+import { englishCopy } from "./translations";
 type Survey = { id:string; created_at:string; full_name:string|null; company_name:string|null; email:string|null; phone:string|null; response:unknown };
 type Result = {responses:Survey[];total:number;page:number};
 const sections = ["Owner Approval Inbox","Structural Core","Operations","Customer Discovery","Employees","Timesheet","Weblog","Beta Access","Starter & Pro & Company","Pro Rewards"] as const;
 export default function AccessManager() {
+ const [language,setLanguage]=useState<"en"|"fa">("en");
+ const localeRoot=useRef<HTMLElement|null>(null);
+ type TranslationRecord={source:string;english:string};
+ const textRecords=useRef(new WeakMap<Node,TranslationRecord>());
+ const attributeRecords=useRef(new WeakMap<Element,Map<string,TranslationRecord>>());
  const [section,setSection]=useState<(typeof sections)[number]>("Operations");
  const [state,setState]=useState<"loading"|"denied"|"allowed"|"error">("loading");
  const [token,setToken]=useState("");
@@ -44,6 +50,62 @@ export default function AccessManager() {
  const [rewardsMessage,setRewardsMessage]=useState("");
  const [rewardsBusy,setRewardsBusy]=useState(false);
  const [rewardReviewNote,setRewardReviewNote]=useState("");
+ useEffect(()=>{try{const saved=window.localStorage.getItem("linkoteq-command-center-language");if(saved==="fa")setLanguage("fa");}catch{/* Keep English when browser storage is unavailable. */}},[]);
+ useLayoutEffect(()=>{
+  const root=localeRoot.current;
+  if(!root)return;
+  const localizeText=(node:Node)=>{
+   if(node.nodeType!==Node.TEXT_NODE||!node.nodeValue)return;
+   const englishRegion=node.parentElement?.closest('[lang="en"]');
+   if(englishRegion&&englishRegion!==root)return;
+   const current=node.nodeValue;
+   let record=textRecords.current.get(node);
+   if(!record||current!==record.source&&current!==record.english){
+    const leading=current.match(/^\s*/)?.[0]??"",trailing=current.match(/\s*$/)?.[0]??"";
+    const trimmed=current.slice(leading.length,current.length-trailing.length);
+    const key=trimmed.replace(/\s+/g," ");
+    record={source:current,english:englishCopy[key]?`${leading}${englishCopy[key]}${trailing}`:current};
+    textRecords.current.set(node,record);
+   }
+   const next=language==="en"?record.english:record.source;
+   if(current!==next)node.nodeValue=next;
+  };
+  const localizeElement=(element:Element)=>{
+   const englishRegion=element.closest('[lang="en"]');
+   if(["SCRIPT","STYLE","TEXTAREA","INPUT","PRE","CODE"].includes(element.tagName)||element.hasAttribute("data-no-translate")||(englishRegion&&englishRegion!==root))return;
+   let records=attributeRecords.current.get(element);
+   if(!records){records=new Map();attributeRecords.current.set(element,records);}
+   for(const name of ["aria-label","title","placeholder","alt"]){
+    const current=element.getAttribute(name);if(current===null)continue;
+    let record=records.get(name);
+    if(!record||current!==record.source&&current!==record.english){
+     record={source:current,english:englishCopy[current]??current};records.set(name,record);
+    }
+    const next=language==="en"?record.english:record.source;
+    if(current!==next)element.setAttribute(name,next);
+   }
+  };
+  const visit=(node:Node)=>{
+   if(node.nodeType===Node.TEXT_NODE){localizeText(node);return;}
+   if(node.nodeType!==Node.ELEMENT_NODE&&node.nodeType!==Node.DOCUMENT_FRAGMENT_NODE)return;
+   if(node instanceof Element)localizeElement(node);
+   node.childNodes.forEach(visit);
+  };
+  visit(root);
+  const observer=new MutationObserver(records=>{
+   for(const mutation of records){
+    if(mutation.type==="characterData")localizeText(mutation.target);
+    mutation.addedNodes.forEach(visit);
+    if(mutation.type==="attributes"&&mutation.target instanceof Element)localizeElement(mutation.target);
+   }
+  });
+  observer.observe(root,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["aria-label","title","placeholder","alt"]});
+  return()=>observer.disconnect();
+ },[language]);
+ function chooseLanguage(next:"en"|"fa"){
+  setLanguage(next);
+  try{window.localStorage.setItem("linkoteq-command-center-language",next);}catch{/* The page still switches for this visit. */}
+ }
  async function loadRewards(){
   if(!token)return;setRewardsBusy(true);setRewardsMessage("");
   try{const r=await fetch("/api/admin/access-manager/pro-rewards",{headers:{Authorization:"Bearer "+token},cache:"no-store"});const b=await r.json();if(!r.ok)throw new Error(b.error||"Unable to load rewards");setRewards(b.requests??[]);}
@@ -158,15 +220,15 @@ export default function AccessManager() {
   }catch(e){setLabelingMessage(e instanceof Error?e.message:"Unable to update permission.");}
   finally{setLabelingLoading(false);}
  }
- return <main className="authShell" style={{padding:"32px 16px"}}><section className="authCard" style={{maxWidth:1240,width:"100%"}}>
+ return <main ref={localeRoot} data-command-center-language-root className="authShell" lang={language} dir={language==="fa"?"rtl":"ltr"} style={{padding:"32px 16px"}}><section className="authCard" style={{maxWidth:1240,width:"100%"}}>
  <a href="/">← Linkoteq</a>{!(state==="allowed"&&section==="Operations")&&<><span className="eyebrow">Administration</span><h1>Linkoteq Command Center</h1></>}
  {state==="loading"&&<p role="status">Checking Command Center access…</p>}
  {state==="denied"&&<p role="alert">You don't have access to this page. <a href="/customer-login">Sign in</a></p>}
  {state==="error"&&<p role="alert">Unable to verify access. Please try again later.</p>}
- {state==="allowed"&&!owner&&<OperationsWorkspace token={token} employee />}
+ {state==="allowed"&&!owner&&<OperationsWorkspace token={token} employee language={language} onLanguageChange={chooseLanguage} />}
  {state==="allowed"&&owner&&<><nav aria-label="Command Center sections" className={styles.mainNav}>
  {["Operations",...sections.filter(s=>s!=="Operations")].map(s=><button key={s} type="button" aria-pressed={section===s} onClick={()=>{setSection(s as (typeof sections)[number]);setGrantPermission("");setGrantMessage("");if(s==="Employees")void loadLabeling();if(s==="Employees"||s==="Timesheet"||s==="Weblog")void loadCatalog();if(s==="Timesheet")void loadTimesheet();if(s==="Pro Rewards")void loadRewards();if(s==="Beta Access")void loadToolRequests();}}>{s}</button>)}</nav>
- {(["Owner Approval Inbox","Structural Core","Operations"] as string[]).includes(section)?<CommandCenter token={token} section={section} onAccess={s=>{setSection(s as (typeof sections)[number]);if(s==="Beta Access")void loadToolRequests();if(s==="Pro Rewards")void loadRewards();if(s==="Employees"){void loadCatalog();void loadLabeling();}}}/>:section==="Customer Discovery"?<section><h2>Customer Discovery responses</h2>{error&&<p role="alert">{error}</p>}
+ {(["Owner Approval Inbox","Structural Core","Operations"] as string[]).includes(section)?<CommandCenter token={token} section={section} language={language} onLanguageChange={chooseLanguage} onAccess={s=>{setSection(s as (typeof sections)[number]);if(s==="Beta Access")void loadToolRequests();if(s==="Pro Rewards")void loadRewards();if(s==="Employees"){void loadCatalog();void loadLabeling();}}}/>:section==="Customer Discovery"?<section><h2>Customer Discovery responses</h2>{error&&<p role="alert">{error}</p>}
  <p>{data?.total??0} submissions</p>{data?.responses.map(item=><article key={item.id} style={{border:"1px solid #ccd8e0",borderRadius:12,padding:16,margin:"12px 0",overflowWrap:"anywhere"}}>
  <h3>{item.full_name||"Unnamed respondent"}</h3><p>{item.company_name||"No company"} · {new Date(item.created_at).toLocaleString()}</p>
  <p>Email: {item.email||"—"} · Phone: {item.phone||"—"}</p><details><summary>View answers</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(item.response,null,2)}</pre></details></article>)}
