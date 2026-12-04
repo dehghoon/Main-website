@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {parsePublicHTML,allowedPublicURL} from '../scripts/seo/competitor-public-research.mjs';
 const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('competitor audit is independent of Monday SEO and excludes credentials',()=>{
  const workflow=read('.github/workflows/competitor-weekly-audit.yml');
@@ -23,6 +24,25 @@ test('competitor reports reuse existing owner authorization, not public access',
  assert.match(route,/await seoContext\(request\)/);
  assert.match(route,/privateHeaders/);
  assert.match(route,/seo_weekly_reports/);
- assert.doesNotMatch(route,/export async function POST/);
+ assert.match(route,/export async function POST\(request:Request\)\{try\{\s*await seoContext\(request\)/);
+ assert.match(route,/body\?\.action!=='run-audit'/);
+ assert.match(read('lib/seo/server.ts'),/competitorWorkflow\+'\/dispatches'/);
+ assert.match(read('app/admin/access-manager/CompetitorWorkspace.tsx'),/Run Lighthouse Now/);
  assert.match(read('app/admin/access-manager/OperationsWorkspace.tsx'),/marketing === "competitors" && <CompetitorWorkspace/);
+});
+
+test('public competitor observations are bounded and source-linked',()=>{
+ const url='https://example.com/';
+ const page=parsePublicHTML('<title>Steel design</title><meta name="description" content="Structural analysis"><h1>Snow load calculator</h1><a href="/pricing">Pricing</a><a href="/tools">Tools</a><p>Pro CAD 49/month</p><script>Fake $999</script>',url);
+ assert.equal(page.pricing,'https://example.com/pricing');
+ assert.equal(page.products,'https://example.com/tools');
+ assert.ok(page.topics.includes('snow load'));
+ assert.ok(page.prices.some(x=>x.includes('CAD 49/month')));
+ assert.ok(page.prices.every(x=>!x.includes('$999')));
+ assert.equal(allowedPublicURL('https://other.example/pricing',url),null);
+ assert.equal(allowedPublicURL('http://example.com/pricing',url),null);
+ assert.equal(allowedPublicURL('/pricing?session=secret#x',url),'https://example.com/pricing');
+ assert.deepEqual(parsePublicHTML('<h1>Welcome</h1>',url).prices,[]);
+ const workflow=read('.github/workflows/competitor-weekly-audit.yml');
+ assert.match(workflow,/workflow_dispatch:/);assert.match(workflow,/branches: \[main\]/);
 });

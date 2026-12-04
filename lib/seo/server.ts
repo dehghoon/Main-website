@@ -77,3 +77,19 @@ export async function readLighthouseArtifacts<T>(name:string,validate:(input:unk
  }
  return results;
 }
+
+// Separate from the Monday SEO workflow. Only the owner endpoint can dispatch it.
+const competitorWorkflow='/actions/workflows/competitor-weekly-audit.yml';
+export async function competitorAuditStatus(){
+ const data=await (await githubResponse(competitorWorkflow+'/runs?branch=main&per_page=5')).json();
+ const runs=Array.isArray(data.workflow_runs)?data.workflow_runs:[];
+ const active=runs.find((r:any)=>['queued','in_progress','waiting','requested','pending'].includes(r.status));
+ const run=active||runs[0];if(!run)return null;
+ return {id:Number(run.id),status:String(run.status),conclusion:run.conclusion?String(run.conclusion):null,created_at:String(run.created_at),active:!!active};
+}
+export async function runCompetitorAudit(){
+ const status=await competitorAuditStatus();
+ if(status?.active)return 'audit_already_running';
+ await githubResponse(competitorWorkflow+'/dispatches','POST',{ref:'main'});
+ return 'audit_started';
+}

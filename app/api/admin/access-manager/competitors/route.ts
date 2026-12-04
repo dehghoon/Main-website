@@ -1,4 +1,4 @@
-import {seoContext,seoError,privateHeaders,readLighthouseArtifacts} from '@/lib/seo/server';
+import {seoContext,seoError,privateHeaders,readLighthouseArtifacts,competitorAuditStatus,runCompetitorAudit} from '@/lib/seo/server';
 import targets from '@/scripts/seo/competitors.json';
 export const maxDuration=120;
 const categories=['performance','accessibility','best-practices','seo'];
@@ -17,15 +17,30 @@ function validateCompetitorAudit(input:unknown){
   const issues=Array.isArray(p.issues)?p.issues.slice(0,30).map((i:any)=>({id:String(i.id).slice(0,100),title:String(i.title).slice(0,300),description:String(i.description).slice(0,1000),savingsMs:Number.isFinite(i.savingsMs)?i.savingsMs:0})):[];
   return {...base,scores,metrics:values,issues};
  });
- return {schema:1,engine:r.engine,generated_at:new Date(r.generated_at).toISOString(),pages};
+ const publicResearch=(Array.isArray(r.publicResearch)?r.publicResearch:[]).slice(0,targets.length).flatMap((item:any)=>{
+  const target=targets.find(t=>t.url===item?.url);if(!target)return [];
+  const safeURL=(value:unknown)=>{try{const u=new URL(String(value));const h=(s:string)=>s.toLowerCase().replace(/^www\./,'');return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&h(u.hostname)===h(new URL(target.url).hostname)?u.href:null;}catch{return null;}};
+  const strings=(a:unknown,n:number,max:number)=>Array.isArray(a)?a.filter(x=>typeof x==='string').slice(0,n).map(x=>x.slice(0,max)):[];
+  const observed=(Array.isArray(item.pages)?item.pages:[]).slice(0,3).flatMap((p:any)=>{const url=safeURL(p?.url);if(!url)return [];return [{url,title:String(p.title||'').slice(0,220),description:String(p.description||'').slice(0,400),headings:strings(p.headings,18,180),topics:strings(p.topics,20,80),prices:strings(p.prices,8,180),pricing:safeURL(p.pricing),products:safeURL(p.products)}];});
+  return [{url:target.url,pages:observed,status:observed.length?'observed':'unavailable'}];
+ });
+ return {schema:1,engine:r.engine,generated_at:new Date(r.generated_at).toISOString(),pages,publicResearch};
 }
 export async function GET(request:Request){try{
  const {db}=await seoContext(request);
- const [own,technical]=await Promise.all([
+ const [own,technical,workflow]=await Promise.all([
   db.from('seo_weekly_reports').select('period_start,period_end,generated_at,status,sources,recommendations').order('period_start',{ascending:false}).limit(4),
-  readLighthouseArtifacts('linkoteq-competitor-lighthouse',validateCompetitorAudit,2).then(a=>({audits:a,error:null})).catch(()=>({audits:[],error:'competitor_audit_unavailable'}))
+  readLighthouseArtifacts('linkoteq-competitor-lighthouse',validateCompetitorAudit,2).then(a=>({audits:a,error:null})).catch(()=>({audits:[],error:'competitor_audit_unavailable'})),
+  competitorAuditStatus().catch(()=>null)
  ]);
  // Limit private Google data to the existing verified owner route. Never send it to GitHub.
  const reports=(own.data||[]).map(r=>({period_start:r.period_start,period_end:r.period_end,generated_at:r.generated_at,status:r.status,ga4:r.sources?.ga4,searchConsole:r.sources?.searchConsole,recommendations:Array.isArray(r.recommendations)?r.recommendations.filter((x:any)=>['ga4','searchConsole'].includes(x.source)):[]}));
- return Response.json({targets,reports,googleError:own.error?'seo_reports_unavailable':null,...technical},{headers:privateHeaders});
+ return Response.json({targets,reports,workflow,googleError:own.error?'seo_reports_unavailable':null,...technical},{headers:privateHeaders});
+}catch(e){return seoError(e);}}
+
+export async function POST(request:Request){try{
+ await seoContext(request);
+ const body=await request.json();if(body?.action!=='run-audit')throw Error('seo_invalid_action');
+ try{return Response.json({status:await runCompetitorAudit()},{headers:privateHeaders});}
+ catch(e){if(e instanceof Error&&e.message==='seo_github_access_required')return Response.json({status:'manual_audit_required'},{headers:privateHeaders});throw e;}
 }catch(e){return seoError(e);}}
