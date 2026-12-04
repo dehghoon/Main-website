@@ -103,8 +103,13 @@ export default function AccessManager() {
   return()=>observer.disconnect();
  },[language]);
  function chooseLanguage(next:"en"|"fa"){
-  setLanguage(next);
-  try{window.localStorage.setItem("linkoteq-command-center-language",next);}catch{/* The page still switches for this visit. */}
+  if(next===language)return;
+  try{
+   window.localStorage.setItem("linkoteq-command-center-language",next);
+   window.location.reload();
+  }catch{/* Keep the in-page switch available if browser storage is blocked. */
+   setLanguage(next);
+  }
  }
  async function loadRewards(){
   if(!token)return;setRewardsBusy(true);setRewardsMessage("");
@@ -220,7 +225,7 @@ export default function AccessManager() {
   }catch(e){setLabelingMessage(e instanceof Error?e.message:"Unable to update permission.");}
   finally{setLabelingLoading(false);}
  }
- return <main ref={localeRoot} data-command-center-language-root className="authShell" lang={language} dir={language==="fa"?"rtl":"ltr"} style={{padding:"32px 16px"}}><section className="authCard" style={{maxWidth:1240,width:"100%"}}>
+ return <main ref={localeRoot} data-command-center-language-root className="authShell" lang={language} dir={language==="fa"?"rtl":"ltr"} style={{padding:"8px 16px 32px"}}><section className="authCard" style={{maxWidth:1240,width:"100%"}}>
  <a href="/">← Linkoteq</a>{!(state==="allowed"&&section==="Operations")&&<><span className="eyebrow">Administration</span><h1>Linkoteq Command Center</h1></>}
  {state==="loading"&&<p role="status">Checking Command Center access…</p>}
  {state==="denied"&&<p role="alert">You don't have access to this page. <a href="/customer-login">Sign in</a></p>}
