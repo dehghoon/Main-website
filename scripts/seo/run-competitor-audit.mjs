@@ -1,7 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 const targets=JSON.parse(fs.readFileSync(new URL('./competitors.json',import.meta.url),'utf8'));
-if(!Array.isArray(targets)||targets.length>6||targets.filter(t=>t.baseline).length!==1)throw Error('Invalid reviewed target list');
+if(!Array.isArray(targets)||targets.length>11||targets.filter(t=>t.baseline).length!==1)throw Error('Invalid reviewed target list');
 const dir='.competitor-audit';fs.mkdirSync(dir,{recursive:true});const pages=[];
 const metrics=['first-contentful-paint','largest-contentful-paint','total-blocking-time','cumulative-layout-shift','speed-index'];
 for(const [i,target] of targets.entries()){
