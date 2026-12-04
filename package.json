@@ -14,7 +14,7 @@
     "test:editorial": "node --test tests/editorial-media.test.mjs",
     "test:marketing-seo": "node --test tests/marketing-seo-contract.test.mjs && node scripts/validate-blog-contract.mjs && node scripts/validate-ai-news-social-contract.mjs",
     "test:legal-pages": "node --test tests/legal-pages.test.mjs",
-    "test:command-center": "node --test tests/command-center-*.test.mjs"
+    "test:command-center": "node --test tests/command-center-*.test.mjs tests/dataforseo-market.test.mjs"
   },
   "dependencies": {
     "@napi-rs/canvas": "^0.1.80",
