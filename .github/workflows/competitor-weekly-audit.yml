@@ -3,6 +3,14 @@ on:
   schedule:
     # Wednesday 11:00 UTC (06:00 EST / 07:00 EDT), separate from Monday SEO.
     - cron: '0 11 * * 3'
+  # Run once on deployment of changes to the competitor audit, and on future audit-code changes only.
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/competitor-weekly-audit.yml'
+      - 'scripts/seo/competitor-public-research.mjs'
+      - 'scripts/seo/run-competitor-audit.mjs'
+      - 'scripts/seo/competitors.json'
   workflow_dispatch:
 permissions:
   contents: read
