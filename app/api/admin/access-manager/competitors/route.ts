@@ -3,7 +3,7 @@ import targets from '@/scripts/seo/competitors.json';
 export const maxDuration=120;
 const categories=['performance','accessibility','best-practices','seo'];
 const metrics=['first-contentful-paint','largest-contentful-paint','total-blocking-time','cumulative-layout-shift','speed-index'];
-export function validateCompetitorAudit(input:unknown){
+function validateCompetitorAudit(input:unknown){
  const r=input as any;
  if(!r||r.schema!==1||r.engine!=='Lighthouse 13.6.0'||!Number.isFinite(Date.parse(r.generated_at))||!Array.isArray(r.pages)||r.pages.length>12)throw Error('seo_invalid_audit');
  const seen=new Set<string>();
