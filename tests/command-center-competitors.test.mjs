@@ -46,3 +46,5 @@ test('public competitor observations are bounded and source-linked',()=>{
  const workflow=read('.github/workflows/competitor-weekly-audit.yml');
  assert.match(workflow,/workflow_dispatch:/);assert.match(workflow,/branches: \[main\]/);
 });
+
+test('competitor tables have scoped responsive layouts and explicit unavailable market data',()=>{const ui=read('app/admin/access-manager/CompetitorWorkspace.tsx');const css=read('app/admin/access-manager/seo.module.css');for(const cls of ['competitorRoot','technicalTable','intelligenceTable','trendTable','trafficTable','queryTable']){assert.ok(ui.includes('styles.'+cls));assert.ok(css.includes('.'+cls));}assert.match(css,/\.competitorRoot \.scroll\{[^}]*overflow-x:auto/);assert.match(ui,/Estimated monthly visits/);assert.match(ui,/Ranked organic keywords/);assert.match(ui,/No provider is connected to this dashboard/);assert.match(ui,/Observed page phrases are content evidence only, not ranked keywords/);});
