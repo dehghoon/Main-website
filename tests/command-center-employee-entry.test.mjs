@@ -34,8 +34,8 @@ test('a trusted role revocation or unavailable grant store fails closed without 
  const h=harness();h.grants=[];assert.equal((await h.me('Bearer valid')).status,403);
  h.error={message:'database offline'};assert.equal((await h.me('Bearer valid')).status,503);
 });
-function renderEntry(owner){let index=0;const initial=['Operations','allowed','valid',owner];const stub=name=>({default:props=>React.createElement('section',{'data-panel':name,'data-employee':props.employee?'true':undefined},name)});
- const ctx={exports:{},require:name=>name==='react'?{useState:v=>[index<initial.length?initial[index++]:v,()=>{}],useEffect:()=>{}}:name==='react/jsx-runtime'?require(name):name.includes('tool-access/catalog')?{ENGINEERING_TOOLS:[]}:name==='@supabase/supabase-js'?{createClient(){}}:name.includes('operations.module.css')?{default:{}}:stub(name)};
+function renderEntry(owner){let index=0;const initial=['en','Operations','allowed','valid',owner];const stub=name=>({default:props=>React.createElement('section',{'data-panel':name,'data-employee':props.employee?'true':undefined},name)});
+ const ctx={exports:{},require:name=>name==='react'?{useState:v=>[index<initial.length?initial[index++]:v,()=>{}],useEffect:()=>{},useLayoutEffect:()=>{},useRef:value=>({current:value})}:name==='react/jsx-runtime'?require(name):name.includes('tool-access/catalog')?{ENGINEERING_TOOLS:[]}:name==='@supabase/supabase-js'?{createClient(){}}:name.includes('operations.module.css')?{default:{}}:stub(name)};
  vm.runInNewContext(compile('app/admin/access-manager/page.tsx'),ctx);return renderToStaticMarkup(ctx.exports.default());
 }
 test('employee page mounts the scoped workspace while owner retains every management section',()=>{
