@@ -1,5 +1,6 @@
 // DataForSEO Labs: bounded, opt-in organic search snapshots; no automatic retries.
 import fs from 'node:fs';
+import {pathToFileURL} from 'node:url';
 const targets=JSON.parse(fs.readFileSync(new URL('./competitors.json',import.meta.url),'utf8'));
 const markets=[{country:'CA',location_code:2124},{country:'US',location_code:2840}];
 const endpoint='https://api.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live';
@@ -42,8 +43,13 @@ export async function collectMarketData({targets,enabled,login,password,fetcher=
  }
  return snapshot;
 }
-if(process.argv[1]&&new URL('file://'+process.argv[1]).href===import.meta.url){
- const snapshot=await collectMarketData({targets,enabled:process.env.DATAFORSEO_ENABLED,login:process.env.DATAFORSEO_LOGIN,password:process.env.DATAFORSEO_PASSWORD});
- fs.mkdirSync('.competitor-audit',{recursive:true});
- fs.writeFileSync('.competitor-audit/market.json',JSON.stringify(snapshot));
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
+ if(process.env.DATAFORSEO_ENABLED!=='true'||!process.env.DATAFORSEO_LOGIN||!process.env.DATAFORSEO_PASSWORD||!process.env.DATAFORSEO_REPORT_SECRET){console.log('Market data disabled or not configured');process.exit(0);}
+ const sink='https://www.linkoteq.com/api/admin/access-manager/competitor-market';
+ const headers={'Authorization':'Bearer '+process.env.DATAFORSEO_REPORT_SECRET,'Content-Type':'application/json'};
+ const probe=await fetch(sink,{method:'HEAD',headers,redirect:'error',signal:AbortSignal.timeout(10000)});
+ if(!probe.ok)throw Error('Private report storage not available; no paid requests sent');
+ const snapshot=await collectMarketData({targets,enabled:'true',login:process.env.DATAFORSEO_LOGIN,password:process.env.DATAFORSEO_PASSWORD});
+ const response=await fetch(sink,{method:'POST',headers,body:JSON.stringify(snapshot),redirect:'error',signal:AbortSignal.timeout(15000)});
+ if(!response.ok)throw Error('Private report storage failed');
 }
