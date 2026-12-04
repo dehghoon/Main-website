@@ -1,5 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
+import {collectPublicResearch} from './competitor-public-research.mjs';
 const targets=JSON.parse(fs.readFileSync(new URL('./competitors.json',import.meta.url),'utf8'));
 if(!Array.isArray(targets)||targets.length>11||targets.filter(t=>t.baseline).length!==1)throw Error('Invalid reviewed target list');
 const dir='.competitor-audit';fs.mkdirSync(dir,{recursive:true});const pages=[];
@@ -16,5 +17,6 @@ for(const [i,target] of targets.entries()){
  }catch{pages.push({url:target.url,strategy,error:'lighthouse_audit_failed'});}
  }
 }
-fs.writeFileSync(dir+'/summary.json',JSON.stringify({schema:1,engine:'Lighthouse 13.6.0',generated_at:new Date().toISOString(),pages}));
+const publicResearch=await collectPublicResearch(targets);
+fs.writeFileSync(dir+'/summary.json',JSON.stringify({schema:1,engine:'Lighthouse 13.6.0',generated_at:new Date().toISOString(),pages,publicResearch}));
 if(pages.every(p=>p.error))process.exitCode=1;
