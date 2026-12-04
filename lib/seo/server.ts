@@ -56,3 +56,24 @@ export async function latestLighthouse(){
  if(!files['summary.json'])throw Error('seo_invalid_audit');
  return {run_id:artifact.workflow_run.id,payload:validateAudit(JSON.parse(new TextDecoder().decode(files['summary.json'])))};
 }
+
+/** Read a bounded, separately named public-audit artifact without altering the SEO audit path. */
+export async function readLighthouseArtifacts<T>(name:string,validate:(input:unknown)=>T,limit=2){
+ if(name!=='linkoteq-competitor-lighthouse'||limit<1||limit>2)throw Error('seo_invalid_audit');
+ const listing=await (await githubResponse('/actions/artifacts?name='+name+'&per_page=10')).json();
+ const selected=(listing.artifacts||[]).filter((a:any)=>a.name===name&&!a.expired&&a.workflow_run?.head_branch==='main').slice(0,limit);
+ const results:{run_id:number;payload:T}[]=[];
+ for(const artifact of selected){
+  if(!Number.isSafeInteger(artifact.id)||!Number.isSafeInteger(artifact.workflow_run?.id)||artifact.size_in_bytes>2000000)throw Error('seo_invalid_audit');
+  const archive=await githubResponse('/actions/artifacts/'+artifact.id+'/zip');
+  const location=archive.headers.get('location');if(!location)throw Error('seo_audit_download_failed');
+  const u=new URL(location);if(u.protocol!=='https:'||u.username||u.password||!(u.hostname.endsWith('.blob.core.windows.net')||u.hostname.endsWith('.githubusercontent.com')))throw Error('seo_audit_download_failed');
+  const response=await fetch(u,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});
+  if(!response.ok||Number(response.headers.get('content-length'))>2000000)throw Error('seo_audit_download_failed');
+  const bytes=new Uint8Array(await response.arrayBuffer());if(bytes.length>2000000)throw Error('seo_invalid_audit');
+  const files=unzipSync(bytes,{filter:file=>file.name==='summary.json'&&file.originalSize<1000000});
+  if(!files['summary.json'])throw Error('seo_invalid_audit');
+  results.push({run_id:artifact.workflow_run.id,payload:validate(JSON.parse(new TextDecoder().decode(files['summary.json'])))});
+ }
+ return results;
+}

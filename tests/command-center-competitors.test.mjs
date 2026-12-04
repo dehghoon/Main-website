@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
+test('competitor audit is independent of Monday SEO and excludes credentials',()=>{
+ const workflow=read('.github/workflows/competitor-weekly-audit.yml');
+ assert.match(workflow,/0 11 \* \* 3/);
+ assert.match(read('.github/workflows/seo-weekly-audit.yml'),/0 10 \* \* 1/);
+ assert.match(workflow,/linkoteq-competitor-lighthouse/);
+ assert.doesNotMatch(workflow,/secrets\.|SUPABASE|GOOGLE_CLIENT/);
+ const targets=JSON.parse(read('scripts/seo/competitors.json'));
+ assert.equal(targets.filter(t=>t.baseline).length,1);
+ assert.equal(targets.length,11);
+ assert.ok(targets.some(t=>t.name==='Jabacus'));
+ assert.match(read('scripts/seo/run-competitor-audit.mjs'),/targets\.length>11/);
+ assert.match(workflow,/timeout-minutes: 90/);
+ assert.match(read('app/api/admin/access-manager/competitors/route.ts'),/r\.pages\.length>targets\.length\*2/);
+ assert.equal(new Set(targets.map(t=>t.url)).size,targets.length);
+ for(const t of targets)assert.equal(new URL(t.url).protocol,'https:');
+});
+test('competitor reports reuse existing owner authorization, not public access',()=>{
+ const route=read('app/api/admin/access-manager/competitors/route.ts');
+ assert.match(route,/await seoContext\(request\)/);
+ assert.match(route,/privateHeaders/);
+ assert.match(route,/seo_weekly_reports/);
+ assert.doesNotMatch(route,/export async function POST/);
+ assert.match(read('app/admin/access-manager/OperationsWorkspace.tsx'),/marketing === "competitors" && <CompetitorWorkspace/);
+});
