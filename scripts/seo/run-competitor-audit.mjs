@@ -18,6 +18,5 @@ for(const [i,target] of targets.entries()){
  }
 }
 const publicResearch=await collectPublicResearch(targets);
-const marketData=fs.existsSync(dir+'/market.json')?JSON.parse(fs.readFileSync(dir+'/market.json','utf8')):undefined;
-fs.writeFileSync(dir+'/summary.json',JSON.stringify({schema:1,engine:'Lighthouse 13.6.0',generated_at:new Date().toISOString(),pages,publicResearch,marketData}));
+fs.writeFileSync(dir+'/summary.json',JSON.stringify({schema:1,engine:'Lighthouse 13.6.0',generated_at:new Date().toISOString(),pages,publicResearch}));
 if(pages.every(p=>p.error))process.exitCode=1;
