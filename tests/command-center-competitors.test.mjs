@@ -10,7 +10,11 @@ test('competitor audit is independent of Monday SEO and excludes credentials',()
  assert.doesNotMatch(workflow,/secrets\.|SUPABASE|GOOGLE_CLIENT/);
  const targets=JSON.parse(read('scripts/seo/competitors.json'));
  assert.equal(targets.filter(t=>t.baseline).length,1);
- assert.ok(targets.length<=6);
+ assert.equal(targets.length,11);
+ assert.ok(targets.some(t=>t.name==='Jabacus'));
+ assert.match(read('scripts/seo/run-competitor-audit.mjs'),/targets\.length>11/);
+ assert.match(workflow,/timeout-minutes: 90/);
+ assert.match(read('app/api/admin/access-manager/competitors/route.ts'),/r\.pages\.length>targets\.length\*2/);
  assert.equal(new Set(targets.map(t=>t.url)).size,targets.length);
  for(const t of targets)assert.equal(new URL(t.url).protocol,'https:');
 });
