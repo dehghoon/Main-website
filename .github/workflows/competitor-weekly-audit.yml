@@ -11,6 +11,7 @@ on:
       - 'scripts/seo/competitor-public-research.mjs'
       - 'scripts/seo/run-competitor-audit.mjs'
       - 'scripts/seo/competitors.json'
+      - 'scripts/seo/dataforseo-market.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,6 +27,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Collect market data only on the weekly schedule
+        if: github.event_name == 'schedule'
+        env:
+          DATAFORSEO_ENABLED: ${{ vars.DATAFORSEO_ENABLED }}
+          DATAFORSEO_LOGIN: ${{ secrets.DATAFORSEO_LOGIN }}
+          DATAFORSEO_PASSWORD: ${{ secrets.DATAFORSEO_PASSWORD }}
+        run: node scripts/seo/dataforseo-market.mjs
       - run: node scripts/seo/run-competitor-audit.mjs
       - uses: actions/upload-artifact@v4
         if: always()
