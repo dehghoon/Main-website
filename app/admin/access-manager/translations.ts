@@ -171,6 +171,7 @@ export const englishCopy: Record<string, string> = {
   "وبلاگ و شبکه‌های اجتماعی": "Blog & Social Media",
   "اخبار فناوری": "Technology News",
   "سئو و گزارش هفتگی": "SEO & Weekly Report",
+  "تحلیل رقبا": "Competitor Analysis",
   "ویدیو و آموزش": "Video & Tutorials",
   "پیش‌نویس · دوشنبه و چهارشنبه ۹ صبح تورنتو": "Draft · Monday and Wednesday, 9 a.m. Toronto time",
   "بازبینی و انتشار دستی توسط مالک": "Owner review and manual publishing",
