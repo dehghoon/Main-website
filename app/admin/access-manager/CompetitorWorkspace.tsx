@@ -47,14 +47,14 @@ export default function CompetitorWorkspace({token,preview=false}:{token:string;
  <h4>{t('Monthly website visits · all channels','بازدید ماهانهٔ وب‌سایت از همهٔ کانال‌ها')}</h4>
  <p>{t('Visits include repeat sessions. Worldwide includes Canada and the US. Competitor figures are estimates.','بازدیدها شامل مراجعه‌های تکراری است. آمار جهانی شامل کانادا و آمریکا هم می‌شود. اعداد رقبا تخمینی هستند.')}</p>
  {state?.monthlyVisitsError?<p role="alert">{t('Monthly visits could not be loaded.','دریافت گزارش ماهانه ممکن نشد.')}</p>:!state?.monthlyVisits?.length?<p>{t('No monthly report is available yet.','هنوز گزارش ماهانه موجود نیست.')}</p>:<>
- <p>{t('Report month','ماه گزارش')} · {state.monthlyVisits[0].report_month.slice(0,7)}</p>
+ <p>{t('Latest available month for each market','آخرین ماه دارای داده برای هر بازار')}</p>
  <div className={styles.scroll}><table><thead><tr><th>{t('Site','سایت')}</th>{['CA','US','WW'].map(c=><th key={c}>{c==='WW'?t('Worldwide','جهانی'):c}</th>)}<th>{t('Source','منبع')}</th></tr></thead>
  <tbody>{state.targets.map(target=>{
-   const rows=state.monthlyVisits!.filter(row=>row.report_month===state.monthlyVisits![0].report_month&&row.url===target.url);
+   const rows=state.monthlyVisits!.filter(row=>row.url===target.url);
    return <tr key={target.url}><th scope="row">{target.name}</th>{['CA','US','WW'].map(c=>{
      const row=rows.find(item=>item.country===c);
      const label=row?.status==='available'?n(row.visits,0):row?.status==='credit_limit'?t('Provider credit limit','اتمام اعتبار منبع'):row?.status==='product_page'?t('Product page','صفحهٔ محصول'):t('Unavailable','داده موجود نیست');
-     return <td key={c}>{label}</td>;
+     return <td key={c}>{label}{row?.status==='available'&&<small dir="ltr"> · {row.report_month.slice(0,7)} · {row.source}</small>}</td>;
    })}<td>{[...new Set(rows.filter(row=>row.status!=='product_page').map(row=>row.source))].join(' / ')||'—'}</td></tr>;
  })}</tbody></table></div></>}
  </section>

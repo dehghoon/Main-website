@@ -33,7 +33,7 @@ export async function GET(request:Request){try{
   readLighthouseArtifacts('linkoteq-competitor-lighthouse',validateCompetitorAudit,2).then(a=>({audits:a,error:null})).catch(()=>({audits:[],error:'competitor_audit_unavailable'})),
   competitorAuditStatus().catch(()=>null),
   db.from('competitor_market_reports').select('payload').order('generated_at',{ascending:false}).limit(2),
-  db.from('competitor_monthly_visits').select('report_month,url,country,visits,source,status').order('report_month',{ascending:false}).order('url').order('country').limit(targets.length*3*2)
+  db.from('competitor_latest_visits').select('report_month,url,country,visits,source,status').order('report_month',{ascending:false}).order('url').order('country').limit(targets.length*3*2)
  ]);
  // Limit private Google data to the existing verified owner route. Never send it to GitHub.
  const reports=(own.data||[]).map(r=>({period_start:r.period_start,period_end:r.period_end,generated_at:r.generated_at,status:r.status,ga4:r.sources?.ga4,searchConsole:r.sources?.searchConsole,recommendations:Array.isArray(r.recommendations)?r.recommendations.filter((x:any)=>['ga4','searchConsole'].includes(x.source)):[]}));

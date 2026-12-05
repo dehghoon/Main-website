@@ -26,11 +26,34 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  const initial=(p:Platform,k:MediaKind)=>report.dispatches?.find(d=>d.platform===p&&d.kind===k)||defaultCopy(report,p,k);
  const [copy,setCopy]=useState<Record<string,{description:string;hashtags:string}>>({}),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[approved,setApproved]=useState(false),[postUrl,setPostUrl]=useState('');
  const [batchResults,setBatchResults]=useState<BatchResult[]>([]);
+ const [communityPreview,setCommunityPreview]=useState<string[]>([]);
+ const [videoTitle,setVideoTitle]=useState(report.title.slice(0,100));
+ const [videoDescription,setVideoDescription]=useState(report.subtitle||report.title);
+ const [videoResults,setVideoResults]=useState<string[]>([]);
+ const [receipts,setReceipts]=useState<{destination:string;status:string;post_url:string|null;detail:string|null}[]>([]);
  const [connections,setConnections]=useState<Record<string,{configured:boolean;verified:boolean;windsor_configured?:boolean}>|null>(null);
  const key=platform+kind,draft=copy[key]||initial(platform,kind),job=report.dispatches?.find(d=>d.platform===platform&&d.kind===kind),locked=!!job&&job.status!=='draft',legacy=kind==='image'&&report.publications.some(p=>p.platform===platform&&['published','processing'].includes(p.status));
  const latest=(k:MediaKind,slot:number)=>report.media?.find(m=>m.kind===k&&m.slot===slot&&m.status==='ready');
  const imageUrls=[0,1,2,3,4,5].map((slot)=>latest('image',slot)?.public_url||(slot===5?report.image_url:report.carousel_urls?.[slot]));
  async function api(path:string,body:unknown){const r=await fetch('/api/admin/access-manager/news/'+path,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw Error(data.error||'request_failed');return data;}
+ async function refreshReceipts(){const result=await api('video-social',{action:'status',assetId:report.id});setReceipts(result.rows);}
+ useEffect(()=>{let live=true;api('video-social',{action:'status',assetId:report.id}).then(result=>{if(live)setReceipts(result.rows);}).catch(()=>{});return ()=>{live=false;};},[report.id,token]);
+ async function publishExtra(network:'youtube'|'reddit'){
+  const messages:string[]=[];
+  try{
+   const groups:string[]=network==='reddit'?(await api('video-social',{action:'memberships',assetId:report.id})).communities:[''];
+   if(network==='reddit'){setCommunityPreview(groups);if(!groups.length)messages.push('Reddit · No joined communities');}
+   for(const community of groups){
+    const label=community?'r/'+community:'YouTube';
+    try{
+     const outcome=await api('video-social',{action:'publish',network,community,assetId:report.id,approved,title:videoTitle,description:videoDescription});
+     messages.push(label+' · '+(outcome.detail||outcome.status));
+     if(/RATELIMIT|http_429/i.test(outcome.detail||'')){messages.push('Reddit · Rate limit reached; remaining communities pending');break;}
+    }catch(e){messages.push(label+' · '+(e instanceof Error?e.message:'publish_unavailable'));}
+   }
+  }catch(e){messages.push(network+' · '+(e instanceof Error?e.message:'publish_unavailable'));}
+  setVideoResults(old=>[...old,...messages]);await refreshReceipts();
+ }
  // Continue only previously owner-approved containers. Never retry a final creation with an uncertain result.
  const pending=report.dispatches?.filter(d=>d.status==='processing'&&d.provider_state?.phase==='waiting-media')??[];
  const pendingKey=pending.map(d=>d.platform+':'+d.kind).join(',');
@@ -64,7 +87,13 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  async function publishAll(mediaKind:MediaKind){await run(async()=>{
  const copies=Object.fromEntries(newsDestinations.map(p=>[p,copy[p+mediaKind]||initial(p,mediaKind)]));
  setMessage('در حال ارسال به Instagram، Facebook و LinkedIn…');setBatchResults([]);
- const result=await api('workspace',{action:'publish-all',assetId:report.id,kind:mediaKind,copies,approved});
+ setVideoResults([]);
+ const [batch]=await Promise.allSettled([
+   api('workspace',{action:'publish-all',assetId:report.id,kind:mediaKind,copies,approved}),
+   ...(mediaKind==='video'?[publishExtra('youtube'),publishExtra('reddit')]:[])
+ ]);
+ if(batch.status==='rejected')throw batch.reason;
+ const result=batch.value;
  setBatchResults(result.results);setMessage('نتیجهٔ ارسال در هر شبکه در زیر نمایش داده شده است.');setApproved(false);onRefresh();
  });}
  const statusLabels:Record<string,string>={submitted:'ارسال ثبت شد؛ لینک پست را بررسی کنید',published:'منتشرشده',processing:'در حال ارسال؛ دوباره ارسال نمی‌شود',unknown:'نتیجه نامشخص؛ ابتدا پست موجود را بررسی کنید',existing_published:'قبلاً منتشرشده؛ دوباره ارسال نشد',existing_processing:'ارسال قبلی در جریان است',blocked:'ارسال انجام نشد',draft_save_failed:'ذخیرهٔ پیش‌نویس ناموفق',changed_refresh_required:'وضعیت تغییر کرده؛ تازه‌سازی کنید'};
@@ -106,12 +135,25 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  <p>{captionParts(draft.description,draft.hashtags).length} / {captionLimit(platform)} · وضعیت: {job?.status||'پیش‌نویس'}</p>
  {legacy&&<p>انتشار قبلی این خبر در همین شبکه ثبت شده؛ ارسال دوباره مسدود است.</p>}
  {!locked&&!legacy&&<button type="button" disabled={busy} onClick={()=>void send('save')}>ذخیرهٔ پیش‌نویس {platform}</button>}
- <label style={{display:'block',margin:'12px 0'}}><input type="checkbox" checked={approved} disabled={busy} onChange={e=>setApproved(e.target.checked)}/> متن و رسانهٔ خبر را برای انتشار در هر سه شبکه تأیید می‌کنم.</label>
- <div style={{display:'flex',gap:12,flexWrap:'wrap'}}><button type="button" disabled={busy||!approved} onClick={()=>void publishAll('image')}>انتشار عکس در هر سه شبکه</button><button type="button" disabled={busy||!approved} onClick={()=>void publishAll('video')}>انتشار ویدیو در هر سه شبکه</button></div>
+ <label style={{display:'block',margin:'12px 0'}}><input type="checkbox" checked={approved} disabled={busy} onChange={e=>setApproved(e.target.checked)}/> متن و رسانه را برای مقصدهای دکمهٔ انتخاب‌شده تأیید می‌کنم.</label>
+ <div style={{display:'flex',gap:12,flexWrap:'wrap'}}><button type="button" disabled={busy||!approved} onClick={()=>void publishAll('image')}>انتشار عکس در هر سه شبکه</button><button type="button" disabled={busy||!approved} onClick={()=>void publishAll('video')}>انتشار ویدیو در هر پنج شبکه</button></div>
  <p>هر دکمه با متن و هشتگ مخصوص هر شبکه ارسال می‌کند. ارسال‌های ثبت‌شده یا نامشخص دوباره ارسال نمی‌شوند.</p>
  {report.dispatches?.filter(d=>['processing','submitted','unknown'].includes(d.status)).map(d=><p key={d.platform+d.kind}>{d.platform} · {d.kind==='image'?'عکس':'ویدیو'} · {d.status==='processing'?'در حال آماده‌سازی؛ ادامهٔ پردازش به‌صورت خودکار بررسی می‌شود':d.status==='submitted'?'ارسال ثبت شده؛ لینک در حال بررسی است':'نتیجه نامشخص؛ ارسال دوباره مسدود است'} <button type="button" disabled={busy} onClick={()=>void run(async()=>{const result=await api('workspace',{action:'reconcile',assetId:report.id,platform:d.platform,kind:d.kind});setMessage(result.status==='published'?'انتشار تأیید شد و لینک خبر به‌روز شد.':result.status==='processing'?'رسانه هنوز در شبکه در حال پردازش است.':'وضعیت بررسی شد؛ اگر لینک تأیید نشد، همان پست موجود را در شبکه بررسی کنید.');onRefresh();})}>بررسی نتیجهٔ همین ارسال</button></p>)}
  {batchResults.length>0&&<ul aria-label="نتیجهٔ انتشار در سه شبکه">{batchResults.map(r=><li key={r.platform}>{r.platform}: {statusLabels[r.status]||r.status}{r.error&&<> · {errors[r.error]||r.error}</>}</li>)}</ul>}
 
+ <section><h4>YouTube @linkoteq · Reddit u/Linkoteq</h4>
+ <p>ویدیوی مربعی یا عمودی تا سه دقیقه برای Shorts ارسال می‌شود. ویدیوهای دیگر به‌صورت عادی بارگذاری می‌شوند. در Reddit لینک ویدیو به انجمن‌های عضو ارسال می‌شود و نتیجهٔ هر انجمن جدا ثبت می‌شود.</p>
+ <details><summary>اتصال حساب‌های انتشار در Vercel</summary>
+ <p>در تنظیمات Production پروژهٔ main-website، برای هر حساب سه متغیر سروری CLIENT_ID، CLIENT_SECRET و REFRESH_TOKEN را با پیشوند YOUTUBE_ یا REDDIT_ ثبت و دوباره دپلوی کنید. توکن Google باید دسترسی youtube.upload و youtube.readonly برای کانال @linkoteq داشته باشد. برای Reddit دسترسی‌های identity، mysubreddits، read و submit روی حساب u/Linkoteq لازم است.</p>
+ </details>
+ <label>عنوان ویدیو <input maxLength={100} disabled={busy} value={videoTitle} onChange={e=>{setApproved(false);setVideoTitle(e.target.value);}}/></label>
+ <label>توضیح YouTube <textarea maxLength={5000} disabled={busy} value={videoDescription} onChange={e=>{setApproved(false);setVideoDescription(e.target.value);}}/></label>
+ <button type="button" disabled={busy} onClick={()=>void run(async()=>{const result=await api('video-social',{action:'memberships',assetId:report.id});setCommunityPreview(result.communities);setMessage(result.communities.length+' انجمن');})}>نمایش انجمن‌های عضو</button>
+ {communityPreview.length>0&&<p dir="ltr">{communityPreview.map(n=>'r/'+n).join(' · ')}</p>}
+ {(['youtube','reddit'] as const).map(network=><button key={network} type="button" disabled={busy||!approved} onClick={()=>void run(async()=>{setVideoResults([]);await publishExtra(network);setApproved(false);})}>انتشار ویدیو · {network}</button>)}
+ {videoResults.map((line,i)=><p key={i} dir="auto">{line}</p>)}
+ {receipts.map(r=><p key={r.destination} dir="auto">{r.destination} · {r.detail||r.status} {r.post_url&&<a href={r.post_url} target="_blank" rel="noreferrer">مشاهدهٔ پست</a>}</p>)}
+ </section>
  {job?.error_message&&<p dir="auto">{job.error_message}</p>}
  {job&&['submitted','unknown','published'].includes(job.status)&&<div><p>برای جلوگیری از ارسال تکراری، پست موجود را در حساب شبکه بررسی کنید و لینک همان پست را ثبت کنید.</p>{job.external_post_id&&<p dir="ltr">Post ID: {job.external_post_id}</p>}{safeUrl(job.external_post_url)&&<p><a href={safeUrl(job.external_post_url)}>مشاهدهٔ پست ثبت‌شده</a></p>}<input type="url" dir="ltr" aria-label="لینک پست منتشرشده" value={postUrl} onChange={e=>setPostUrl(e.target.value)} placeholder="https://…" style={{width:'100%',boxSizing:'border-box'}}/><button type="button" disabled={busy||!postUrl} onClick={()=>void send('verify')}>ثبت لینک پست و به‌روزرسانی خبر</button></div>}
  <p>YouTube: انتشار تا تأیید هویت کانال متصل فعال نیست.</p>
