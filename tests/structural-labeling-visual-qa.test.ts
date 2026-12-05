@@ -94,3 +94,22 @@ test("owner can distinguish upload, label and recorded GPT-7 handoff", () => {
  assert.ok(!ui.includes("JSON.stringify({ revisions:"));
  assert.ok(ui.includes("Withdrawal must be acknowledged by GPT-7"));
 });
+
+test("GPT-7 diagnostics are owner-only and read-only, outside the daily editor", () => {
+ const api = source("app/api/admin/access-manager/gpt7-diagnostics/route.ts");
+ const panel = source("app/admin/access-manager/Gpt7IntegrationHealth.tsx");
+ const ops = source("app/admin/access-manager/OperationsWorkspace.tsx");
+ const editor = source("app/structural-labeling/AnnotationEditor.tsx");
+ const page = source("app/structural-labeling/page.tsx");
+ assert.ok(api.includes('role !== "owner"'));
+ assert.ok(api.includes("labeling.owner_review"));
+ assert.ok(api.includes('method:"GET"'));
+ assert.ok(!api.includes("export async function POST"));
+ assert.ok(api.includes("isDeepStrictEqual"));
+ assert.ok(api.includes("Admission and training lineage not verified"));
+ assert.ok(panel.includes("Run full diagnostics"));
+ assert.ok(ops.includes('selected === "Structural Labeling" && !employee && !previewSnapshot'));
+ assert.ok(!editor.includes("Check GPT-7 env"));
+ assert.ok(!page.includes("Gpt7PreviewSync"));
+ assert.ok(!ops.includes('href="/structural-labeling/regionkit"'));
+});
