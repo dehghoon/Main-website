@@ -10,6 +10,12 @@ The native editor at `/structural-labeling` is the single operational entry poin
 5. Owner reviews, optionally saves adjudication within existing permission rules, and approves, requests revision (reason required), or rejects (reason required).
 6. Recall historical revisions read-only. Approved and rejected candidates appear in Archive; do not reopen terminal workflow states. Owner approval is not dataset admission or training readiness.
 
+## Owner work monitoring
+
+The owner/admin with existing workspace and owner-review permissions sees the team overview before submission, including in-progress, awaiting review and revision-required counts. Each in-progress drawing displays the latest recorded employee start and the most recent employee-draft save in that cycle. Employee identifiers are resolved using the existing owner-only directory RPC; missing identity is not inferred. Selecting a drawing opens the latest persisted overlay read-only. Refresh reloads the queue and selected detail. No live presence, assignment lock, autosave or owner pre-submission adjudication is introduced. The existing assigned_to field is not populated by the checked start RPC; recorded actors are therefore shown as start/save evidence, not an exclusive assignment.
+
+Test owner vs employee activity visibility, latest start after revision request, different start/save actors, absent draft, permission denial, and read-only pre-submission viewing.
+
 ## Invariants and verification
 Existing Supabase permissions, RLS, RPC transitions, private sources, PDF-point transforms, annotation classes and GPT-7 export contracts are unchanged. The optional includeApproved query only widens the authenticated read list, not write privileges. No migration, historical apply, training, or production merge is authorized.
 
