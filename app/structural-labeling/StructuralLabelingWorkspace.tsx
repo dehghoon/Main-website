@@ -31,6 +31,14 @@ type Revision = {
   created_by?: string;
 };
 
+type WorkActivity = {
+  startedBy: string | null;
+  startedAt: string | null;
+  lastSavedBy: string | null;
+  lastSavedAt: string | null;
+  revisionNo: number | null;
+};
+
 type Detail = {
   candidate: Candidate;
   revisions: Revision[];
@@ -61,6 +69,11 @@ function labelOf(candidate: Candidate) {
 
 export default function StructuralLabelingWorkspace() {
   const [permissions, setPermissions] = useState<string[]>([]);
+  const [baseRole, setBaseRole] = useState<string | null>(null);
+  const [activity, setActivity] = useState<Record<string, WorkActivity>>({});
+  const [activityError, setActivityError] = useState<string | null>(null);
+  const [employeeFilter, setEmployeeFilter] = useState("");
+  const initializedFilter = useRef(false);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [multiSelected, setMultiSelected] = useState<Set<string>>(() => new Set());
@@ -103,7 +116,14 @@ export default function StructuralLabelingWorkspace() {
   );
 
   const refreshQueue = useCallback(async () => {
-    const body = await labelingApi<{permissions: string[]; candidates: Candidate[]}>("/api/structural-labeling/candidates?includeApproved=1");
+    const body = await labelingApi<{permissions: string[]; baseRole?: string | null; candidates: Candidate[]; activity?: Record<string, WorkActivity>; activityError?: string | null}>("/api/structural-labeling/candidates?includeApproved=1&includeActivity=1");
+    setBaseRole(body.baseRole ?? null);
+    setActivity(body.activity ?? {});
+    setActivityError(body.activityError ?? null);
+    if (!initializedFilter.current) {
+      initializedFilter.current = true;
+      if ((body.baseRole === "owner" || body.baseRole === "admin") && body.permissions.includes("labeling.owner_review")) setFilter("owner-active");
+    }
     const next = (body.candidates ?? []) as Candidate[];
     setPermissions(body.permissions ?? []);
     setCandidates(next);
@@ -143,8 +163,13 @@ export default function StructuralLabelingWorkspace() {
   );
 
   const state = detail?.candidate.id === selected ? detail.candidate.workflow_state : selectedCandidate?.workflow_state;
-  const employeeCanAnnotate = has("labeling.annotate");
+  const employeeCanAnnotate = baseRole === "employee" && has("labeling.annotate");
   const ownerCanReview = has("labeling.owner_review");
+  const ownerMonitor = (baseRole === "owner" || baseRole === "admin") && ownerCanReview;
+  const activeCount = candidates.filter(c => c.workflow_state === "labeling-in-progress").length;
+  const waitingCount = candidates.filter(c => c.workflow_state === "submitted-for-owner-qa").length;
+  const correctionCount = candidates.filter(c => c.workflow_state === "revision-required").length;
+  const employeeNames = [...new Set(Object.values(activity).flatMap(a => [a.startedBy, a.lastSavedBy]).filter((v): v is string => Boolean(v)))].sort();
   const canEdit =
     (state === "labeling-in-progress" && employeeCanAnnotate) ||
     (state === "submitted-for-owner-qa" && ownerCanReview);
@@ -159,8 +184,10 @@ export default function StructuralLabelingWorkspace() {
     (employeeCanAnnotate && ["candidate", "suitable-for-labeling", "labeling-in-progress", "revision-required"].includes(c.workflow_state)) ||
     (has("labeling.submit") && c.workflow_state === "labeling-in-progress");
   const visibleCandidates = candidates.filter((c) => {
-    const matches = filter === "all" || (filter === "tasks" ? needsAction(c) : filter === "archive" ? FINAL.has(c.workflow_state) : c.workflow_state === filter);
-    return matches && [labelOf(c), c.project_group_id, c.page_id].some((v) => v?.toLowerCase().includes(query.trim().toLowerCase()));
+    const matches = filter === "all" || (filter === "owner-active" ? ["labeling-in-progress", "submitted-for-owner-qa", "revision-required"].includes(c.workflow_state) : filter === "tasks" ? needsAction(c) : filter === "archive" ? FINAL.has(c.workflow_state) : c.workflow_state === filter);
+    const work = activity[c.id];
+    const byEmployee = !ownerMonitor || !employeeFilter || work?.startedBy === employeeFilter || work?.lastSavedBy === employeeFilter;
+    return matches && byEmployee && [labelOf(c), c.project_group_id, c.page_id, ...(ownerMonitor ? [work?.startedBy, work?.lastSavedBy] : [])].some((v) => v?.toLowerCase().includes(query.trim().toLowerCase()));
   });
   function recall(rev: number | null) {
     if (rev === viewRevision || saving || busy || (dirty && !window.confirm("Discard unsaved label changes to view a revision?"))) return;
@@ -307,9 +334,19 @@ export default function StructuralLabelingWorkspace() {
 
       <section className="labeling-toolbar">
         <button type="button" onClick={() => setQueueOpen(true)}>Drawings ({candidates.length})</button>
-        <button type="button" disabled={busy || saving || dirty} onClick={() => void refreshQueue().catch(e => setMessage(e.message))}>Refresh</button>
+        <button type="button" disabled={busy || saving || dirty} onClick={() => void Promise.all([refreshQueue(), ...(selected ? [refreshDetail(selected)] : [])]).catch(e => setMessage(e.message))}>Refresh</button>
         {(has("labeling.upload") || ownerCanReview) && <button type="button" aria-pressed={manage} onClick={() => setManage(v => !v)}>Sources &amp; access</button>}
       </section>
+      {ownerMonitor && <section className="studio-owner-overview" aria-label="Owner work overview">
+        <h2>Team work overview</h2>
+        <div className="studio-owner-counts">
+          <button type="button" onClick={() => { setFilter("labeling-in-progress"); setEmployeeFilter(""); setQueueOpen(true); }}><strong>{activeCount}</strong> In progress</button>
+          <button type="button" onClick={() => { setFilter("submitted-for-owner-qa"); setEmployeeFilter(""); setQueueOpen(true); }}><strong>{waitingCount}</strong> Awaiting review</button>
+          <button type="button" onClick={() => { setFilter("revision-required"); setEmployeeFilter(""); setQueueOpen(true); }}><strong>{correctionCount}</strong> Needs revision</button>
+        </div>
+        <p>Open any in-progress drawing to inspect saved labels before submission. Activity reflects recorded starts and saved revisions, not live presence.</p>
+        {activityError && <p role="status">{activityError}</p>}
+      </section>}
       {manage && has("labeling.upload") && <UploadDrawing onDone={() => void refreshQueue().catch(e => setMessage(e.message))} onMessage={setMessage} />}
       {manage && <StructuralLabelingPermissionAdmin />}
       {manage && has("labeling.upload") && (
@@ -345,15 +382,18 @@ export default function StructuralLabelingWorkspace() {
           <h2>Drawings</h2>
           <label>Search drawings <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Filename or project" /></label>
           <label>Show <select value={filter} onChange={e => setFilter(e.target.value)}>
+            {ownerMonitor && <option value="owner-active">Team work overview ({activeCount + waitingCount + correctionCount})</option>}
             <option value="tasks">Needs my action ({candidates.filter(needsAction).length})</option>
             <option value="all">All drawings ({candidates.length})</option>
             <option value="archive">Archive ({candidates.filter(c => FINAL.has(c.workflow_state)).length})</option>
             {Object.entries(STATUS).map(([value, label]) => <option key={value} value={value}>{label} ({candidates.filter(c => c.workflow_state === value).length})</option>)}
           </select></label>
+          {ownerMonitor && <label>Employee (in-progress drawings) <select value={employeeFilter} onChange={e => {setEmployeeFilter(e.target.value); if(e.target.value) setFilter("labeling-in-progress");}}><option value="">All employees</option>{employeeNames.map(name => <option key={name} value={name}>{name}</option>)}</select></label>}
           <p>{loading ? "Loading drawings…" : `${visibleCandidates.length} drawing(s)`}</p>
           <div className="candidate-list">
             {visibleCandidates.map((candidate) => {
               const removable = canRemove(candidate);
+              const work = activity[candidate.id];
               return (
                 <div
                   className={`candidate-card${candidate.id === selected ? " selected" : ""}`}
@@ -385,6 +425,7 @@ export default function StructuralLabelingWorkspace() {
                     <span className="studio-status" data-state={candidate.workflow_state}>{statusLabel(candidate.workflow_state)}</span>
                     {candidate.page_index !== null ? ` · page ${candidate.page_index + 1}` : ""}
                   </small>
+                  {ownerMonitor && candidate.workflow_state === "labeling-in-progress" && <div className="studio-work-attribution"><small>Started by: {work?.startedBy || "Not recorded"}</small>{work?.lastSavedBy && <small>Last saved by: {work.lastSavedBy}</small>}{work?.lastSavedAt && <small>{dateLabel(work.lastSavedAt)}</small>}</div>}
                 </div>
               );
             })}
@@ -402,6 +443,7 @@ export default function StructuralLabelingWorkspace() {
                 {selectedCandidate.project_group_id && <p>Project: {selectedCandidate.project_group_id}</p>}
                 {state && ["revision-required", "owner-rejected"].includes(state) && <p className="studio-notice"><strong>Owner feedback:</strong> {reviewEvent?.reason || "No recorded reason available."} {dateLabel(reviewEvent?.created_at)}</p>}
                 {state === "unsuitable-for-labeling" && <p className="studio-notice">{selectedCandidate.unsuitable_reason}</p>}
+                {ownerMonitor && state === "labeling-in-progress" && <div className="studio-work-attribution"><p><strong>Started by:</strong> {activity[selectedCandidate.id]?.startedBy || "Not recorded"} · {dateLabel(activity[selectedCandidate.id]?.startedAt ?? undefined)}</p><p><strong>Last saved by:</strong> {activity[selectedCandidate.id]?.lastSavedBy || "No current-cycle save recorded"} · {dateLabel(activity[selectedCandidate.id]?.lastSavedAt ?? undefined)}</p><p>Owner monitoring only. Review actions become available after submission.</p></div>}
                 {(!canEdit || historical) && <p>Read-only · {historical ? `Viewing revision ${viewRevision}` : statusLabel(state)}</p>}
                 {dirty && <p className="studio-notice" role="status">Unsaved changes — save before submitting or reviewing.</p>}
                 {!activeDetail && <p role="status">Loading drawing details…</p>}
