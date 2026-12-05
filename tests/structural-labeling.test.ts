@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import {
   GPT7_BOUNDARY,
@@ -81,4 +82,24 @@ test("owner approval and dataset admission never imply training readiness", () =
   assert.equal(GPT7_BOUNDARY.ownerApprovalImpliesDatasetAdmission, false);
   assert.equal(GPT7_BOUNDARY.datasetAdmissionImpliesTrainingReadiness, false);
   assert.equal(GPT7_BOUNDARY.enablesTraining, false);
+});
+
+// Historical CI now reads a private repository. Keep this contract separate from the live handoff.
+test("historical discovery and import target the private organization without publishing evidence", () => {
+  const read = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+  for (const path of ["scripts/discover-structural-labeling-candidates.mjs", "scripts/import-structural-labeling-candidates.mjs"]) {
+    const script = read(path);
+    assert.match(script, /OWNER\s*=\s*"Linko-teq"/);
+    assert.match(script, /DETECTION_READ_TOKEN/);
+    assert.match(script, /application\/vnd\.github\.raw\+json/);
+    assert.doesNotMatch(script, /process\.env\.GITHUB_TOKEN|raw\.githubusercontent\.com|download_url/);
+  }
+  const historical = read(".github/workflows/structural-labeling-historical-discovery.yml");
+  const ci = read(".github/workflows/structural-labeling-ci.yml");
+  for (const workflow of [historical, ci]) {
+    assert.match(workflow, /secrets\.DETECTION_READ_TOKEN/);
+    assert.match(workflow, /RUNNER_TEMP\/historical-/);
+    assert.doesNotMatch(workflow, /github\.token|cat historical-|path: historical-/);
+  }
+  assert.doesNotMatch(historical, /upload-artifact/);
 });

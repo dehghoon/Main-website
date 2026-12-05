@@ -37,7 +37,7 @@ YOLO label text alone is insufficient. After explicit GPT-7 admission, each samp
 
 The PDF is immutable provenance. The PNG is the exact deterministic raster corresponding to the validated source-page transform. The TXT file is YOLO serialization for that exact PNG.
 
-The downstream implementation is owned by `dehghoon/linkoteq-structural-detection`:
+The downstream implementation is owned by `Linko-teq/linkoteq-structural-detection`:
 
 - `contracts/manual-labeling-yolo-artifact-bundle-v0.1.md`
 - `scripts/build_manual_labeling_yolo_bundle.py`
@@ -47,7 +47,7 @@ The downstream implementation is owned by `dehghoon/linkoteq-structural-detectio
 
 Website-uploaded structural drawings remain private operational artifacts.
 
-`dehghoon/linkoteq-structural-detection` is currently a public repository, so private website source PDFs, derived rasters, and label bundles must not be written there.
+`Linko-teq/linkoteq-structural-detection` is now private. Private website source PDFs, derived rasters, and label bundles remain subject to the existing approved handoff and private storage boundary. Historical discovery in public Main-website CI uses a dedicated read-only `DETECTION_READ_TOKEN` and must not publish private paths, hashes, run IDs, or raw reports.
 
 A runtime bundle may be archived to GitHub only after the target repository has been verified as private. Until a dedicated private structural-dataset repository is available, the website handoff remains in the protected Supabase queue and private storage remains the source-artifact boundary.
 
