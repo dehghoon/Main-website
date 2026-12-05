@@ -66,6 +66,14 @@ export async function GET(request: NextRequest) {
           const directory = await supabase.rpc("labeling_list_employee_permissions");
           if (directory.error) throw new Error(directory.error.message);
           const names = new Map<string, string>((directory.data ?? []).map((e: {user_id: string; email: string | null}) => [e.user_id, e.email || e.user_id]));
+          // Display names are informational only. The existing profiles RLS governs access.
+          const profileIds = [...new Set([...names.keys(), ...all.map(c => c.created_by).filter((id): id is string => typeof id === "string")])];
+          for (let i = 0; i < profileIds.length; i += 100) {
+            const profiles = await supabase.from("profiles").select("id,full_name").in("id", profileIds.slice(i, i + 100));
+            if (!profiles.error) for (const p of profiles.data ?? []) {
+              if (typeof p.full_name === "string" && p.full_name.trim()) names.set(p.id, p.full_name.trim());
+            }
+          }
           const name = (id: string | null | undefined) => id ? names.get(id) ?? `Employee ID: ${id}` : null;
           for (const c of all) activity[c.id] = { uploadedBy: name(c.created_by), startedBy: null, startedAt: null, lastSavedBy: null, lastSavedAt: null, revisionNo: null };
           // Bound concurrent lookups. Fetch only event and revision metadata; never annotation payloads.
