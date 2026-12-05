@@ -80,7 +80,7 @@ export default function StructuralLabelingWorkspace() {
   const detailRequest = useRef(0);
   const selectedRef = useRef<string | null>(null);
   const selectDrawing = (id: string | null) => {
-    if (saving || busy || (dirty && !window.confirm("Discard unsaved label changes?"))) return;
+    if (saving || busy || (id !== selected && dirty && !window.confirm("Discard unsaved label changes?"))) return;
     if (id !== selected) {
       selectedRef.current = id;
       setDetail(null); setViewRevision(null); setReason(""); setDirty(false);
@@ -108,6 +108,9 @@ export default function StructuralLabelingWorkspace() {
     setPermissions(body.permissions ?? []);
     setCandidates(next);
     setLoading(false);
+    if (selectedRef.current && !next.some(item => item.id === selectedRef.current)) {
+      selectedRef.current = null; setSelected(null); setDetail(null); setQueueOpen(true); setViewRevision(null); setDirty(false);
+    }
     setMultiSelected((current) => {
       const ids = new Set(next.map((item) => item.id));
       return new Set([...current].filter((id) => ids.has(id)));
@@ -139,7 +142,7 @@ export default function StructuralLabelingWorkspace() {
     [candidates, selected],
   );
 
-  const state = selectedCandidate?.workflow_state;
+  const state = detail?.candidate.id === selected ? detail.candidate.workflow_state : selectedCandidate?.workflow_state;
   const employeeCanAnnotate = has("labeling.annotate");
   const ownerCanReview = has("labeling.owner_review");
   const canEdit =
@@ -307,13 +310,13 @@ export default function StructuralLabelingWorkspace() {
         <button type="button" disabled={busy || saving || dirty} onClick={() => void refreshQueue().catch(e => setMessage(e.message))}>Refresh</button>
         {(has("labeling.upload") || ownerCanReview) && <button type="button" aria-pressed={manage} onClick={() => setManage(v => !v)}>Sources &amp; access</button>}
       </section>
-      {manage && has("labeling.upload") && <UploadDrawing onDone={() => void refreshQueue()} onMessage={setMessage} />}
+      {manage && has("labeling.upload") && <UploadDrawing onDone={() => void refreshQueue().catch(e => setMessage(e.message))} onMessage={setMessage} />}
       {manage && <StructuralLabelingPermissionAdmin />}
       {manage && has("labeling.upload") && (
         <section className="action-row" aria-label="Candidate multi-select actions">
           <button
             type="button"
-            disabled={busy || removableCandidates.length === 0}
+            disabled={busy || saving || dirty || removableCandidates.length === 0}
             onClick={() => setMultiSelected(new Set(removableCandidates.map((candidate) => candidate.id)))}
           >
             Select removable ({removableCandidates.length})
@@ -328,7 +331,7 @@ export default function StructuralLabelingWorkspace() {
           <button
             type="button"
             className="danger-button"
-            disabled={busy || selectedRemovable.length === 0}
+            disabled={busy || saving || dirty || selectedRemovable.length === 0}
             onClick={() => void removeMany()}
           >
             Remove selected ({selectedRemovable.length})
@@ -405,12 +408,12 @@ export default function StructuralLabelingWorkspace() {
               </div>
 
               {manage && canRemove(selectedCandidate) && (
-                <button className="danger-button" disabled={busy} onClick={() => void removeOne()}>
+                <button className="danger-button" disabled={busy || saving || dirty} onClick={() => void removeOne()}>
                   Remove uploaded drawing
                 </button>
               )}
 
-              {state === "candidate" && employeeCanAnnotate && (
+              {!historical && state === "candidate" && employeeCanAnnotate && (
                 <div className="action-row">
                   <button disabled={busy || !activeDetail || historical} onClick={() => void action("mark-suitable")}>
                     Suitable for labeling
@@ -429,7 +432,7 @@ export default function StructuralLabelingWorkspace() {
                 </div>
               )}
 
-              {(state === "suitable-for-labeling" || state === "revision-required") &&
+              {!historical && (state === "suitable-for-labeling" || state === "revision-required") &&
                 employeeCanAnnotate && (
                   <button disabled={busy || !activeDetail || historical} onClick={() => void action("start-labeling")}>
                     Start / Resume Labeling
@@ -498,7 +501,7 @@ export default function StructuralLabelingWorkspace() {
                 <button disabled={busy || saving} onClick={() => recall(null)} aria-pressed={viewRevision === null}>Current revision</button>
                 {[...(activeDetail?.revisions ?? [])].reverse().map(r => <button key={r.revision_no} disabled={busy || saving} className="studio-revision" aria-pressed={viewRevision === r.revision_no} onClick={() => recall(r.revision_no)}>
                   <strong>Revision {r.revision_no}{r.revision_no === latestRevision?.revision_no ? " · Latest" : ""}</strong>
-                  <small>{r.revision_kind} · {dateLabel(r.created_at)}</small>
+                  <small>{r.revision_kind?.replaceAll("-", " ") || "Saved revision"} · {dateLabel(r.created_at)}</small>
                   <small>{["column", "beam", "wall"].map(c => `${r.annotations.filter(a => a.class === c).length} ${c}`).join(" · ")}</small>
                 </button>)}
                 <h3>Review activity</h3>
