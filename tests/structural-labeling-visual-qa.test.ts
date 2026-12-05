@@ -65,3 +65,20 @@ test("native studio exposes the existing authenticated upload path for an empty 
   const uploadRpc = source("supabase/migrations/20261004000700_structural_labeling_milestone2_upload_batch.sql");
   assert.match(uploadRpc, /labeling_require\('labeling\.upload','employee'\)/);
 });
+
+test("owner work monitoring uses authenticated recorded activity without granting draft edit access", () => {
+  const route = source("app/api/structural-labeling/candidates/route.ts");
+  const workspace = source("app/structural-labeling/StructuralLabelingWorkspace.tsx");
+  assert.ok(route.includes('baseRole === "owner" || baseRole === "admin"'));
+  assert.ok(route.includes('permissionList.includes("labeling.owner_review")'));
+  assert.ok(route.includes('permissionList.includes("labeling.workspace")'));
+  assert.ok(route.includes('labeling_list_employee_permissions'));
+  assert.ok(route.includes('.in("prior_state", ["suitable-for-labeling", "revision-required"])'));
+  assert.ok(route.includes('.eq("revision_kind", "employee-draft")'));
+  assert.ok(route.includes('private, no-store'));
+  assert.ok(workspace.includes('Team work overview'));
+  assert.ok(workspace.includes('Started by:'));
+  assert.ok(workspace.includes('Last saved by:'));
+  assert.ok(workspace.includes('baseRole === "employee" && has("labeling.annotate")'));
+  assert.ok(workspace.includes('Owner monitoring only. Review actions become available after submission.'));
+});
