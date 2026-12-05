@@ -44,11 +44,66 @@ export async function GET(request: NextRequest) {
           ? metadata.user_type
           : null;
 
+    // Owner-only operational overview. No service-role key or new write privilege.
+    // The recorded start actor and last draft author are evidence, not a live editing lock.
+    const canMonitor = (baseRole === "owner" || baseRole === "admin")
+      && permissionList.includes("labeling.workspace")
+      && permissionList.includes("labeling.owner_review");
+    let activityError: string | null = null;
+    let activity: Record<string, {
+      startedBy: string | null;
+      startedAt: string | null;
+      lastSavedBy: string | null;
+      lastSavedAt: string | null;
+      revisionNo: number | null;
+    }> = {};
+    if (canMonitor && request.nextUrl.searchParams.get("includeActivity") === "1") {
+      try {
+        const active = (candidates ?? []).filter(c => c.workflow_state === "labeling-in-progress");
+        if (active.length) {
+          const directory = await supabase.rpc("labeling_list_employee_permissions");
+          if (directory.error) throw new Error(directory.error.message);
+          const names = new Map<string, string>((directory.data ?? []).map((e: {user_id: string; email: string | null}) => [e.user_id, e.email || e.user_id]));
+          const name = (id: string | null | undefined) => id ? names.get(id) ?? `Employee ID: ${id}` : null;
+          // Bound concurrent lookups. Fetch only event and revision metadata; never annotation payloads.
+          for (let i = 0; i < active.length; i += 8) {
+            const batch = await Promise.all(active.slice(i, i + 8).map(async c => {
+              const [start, draft] = await Promise.all([
+                supabase.from("structural_labeling_audit_events")
+                  .select("actor_id,created_at").eq("candidate_id", c.id)
+                  .eq("actor_role", "employee").eq("new_state", "labeling-in-progress")
+                  .in("prior_state", ["suitable-for-labeling", "revision-required"])
+                  .order("created_at", {ascending: false}).limit(1).maybeSingle(),
+                supabase.from("structural_labeling_annotation_revisions")
+                  .select("created_by,created_at,revision_no").eq("candidate_id", c.id)
+                  .eq("revision_kind", "employee-draft")
+                  .order("revision_no", {ascending: false}).limit(1).maybeSingle(),
+              ]);
+              if (start.error || draft.error) throw new Error("Activity metadata could not be loaded");
+              // A previous cycle's saved draft must not be presented as a current-cycle save.
+              const recent = draft.data && (!start.data || Date.parse(draft.data.created_at) >= Date.parse(start.data.created_at)) ? draft.data : null;
+              return [c.id, {
+                startedBy: name(start.data?.actor_id),
+                startedAt: start.data?.created_at ?? null,
+                lastSavedBy: name(recent?.created_by),
+                lastSavedAt: recent?.created_at ?? null,
+                revisionNo: recent?.revision_no ?? null,
+              }] as const;
+            }));
+            for (const [id, row] of batch) activity[id] = row;
+          }
+        }
+      } catch {
+        activity = {};
+        activityError = "Employee activity could not be loaded. Refresh to retry.";
+      }
+    }
     return NextResponse.json({
       baseRole,
       permissions: permissionList,
       candidates: candidates ?? [],
-    });
+      ...(canMonitor ? { activity, activityError } : {}),
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "request_failed";
     return NextResponse.json({ error: message }, { status: message.includes("authentication_required") ? 401 : 403 });
