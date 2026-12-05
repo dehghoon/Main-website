@@ -28,14 +28,15 @@ function validateCompetitorAudit(input:unknown){
 }
 export async function GET(request:Request){try{
  const {db}=await seoContext(request);
- const [own,technical,workflow]=await Promise.all([
+ const [own,technical,workflow,market]=await Promise.all([
   db.from('seo_weekly_reports').select('period_start,period_end,generated_at,status,sources,recommendations').order('period_start',{ascending:false}).limit(4),
   readLighthouseArtifacts('linkoteq-competitor-lighthouse',validateCompetitorAudit,2).then(a=>({audits:a,error:null})).catch(()=>({audits:[],error:'competitor_audit_unavailable'})),
-  competitorAuditStatus().catch(()=>null)
+  competitorAuditStatus().catch(()=>null),
+  db.from('competitor_market_reports').select('payload').order('generated_at',{ascending:false}).limit(2)
  ]);
  // Limit private Google data to the existing verified owner route. Never send it to GitHub.
  const reports=(own.data||[]).map(r=>({period_start:r.period_start,period_end:r.period_end,generated_at:r.generated_at,status:r.status,ga4:r.sources?.ga4,searchConsole:r.sources?.searchConsole,recommendations:Array.isArray(r.recommendations)?r.recommendations.filter((x:any)=>['ga4','searchConsole'].includes(x.source)):[]}));
- return Response.json({targets,reports,workflow,googleError:own.error?'seo_reports_unavailable':null,...technical},{headers:privateHeaders});
+ return Response.json({targets,reports,workflow,marketReports:market.error?[]:(market.data||[]).map(x=>x.payload),marketError:market.error?'market_storage_unavailable':null,googleError:own.error?'seo_reports_unavailable':null,...technical},{headers:privateHeaders});
 }catch(e){return seoError(e);}}
 
 export async function POST(request:Request){try{
