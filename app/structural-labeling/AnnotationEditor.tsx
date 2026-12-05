@@ -23,6 +23,9 @@ export default function AnnotationEditor(props: {
   candidate: Candidate;
   revisions: Revision[];
   canEdit: boolean;
+  canHandoff?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
+  onSavingChange?: (saving: boolean) => void;
   onSaved: () => void;
   onMessage: (message: string) => void;
 }) {
@@ -100,7 +103,7 @@ export default function AnnotationEditor(props: {
   return (
     <>
       <EnhancedAnnotationEditor {...props} />
-      {props.candidate.workflow_state === "owner-approved" && (
+      {props.canHandoff && props.candidate.workflow_state === "owner-approved" && (
         <section
           style={{
             marginTop: 14,
