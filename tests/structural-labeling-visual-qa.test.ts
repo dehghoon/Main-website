@@ -6,15 +6,14 @@ function source(path: string) {
   return readFileSync(`${process.cwd()}/${path}`, "utf8");
 }
 
-test("RegionKit remains an external handoff and visual QA stays in LinkoTech", () => {
-  const guide = source("app/structural-labeling/StructuralLabelingWorkflowGuide.tsx");
+test("native studio is the entry point and old RegionKit bookmarks redirect", () => {
   const regionKitPage = source("app/structural-labeling/regionkit/page.tsx");
   const labelingPage = source("app/structural-labeling/page.tsx");
-
-  assert.match(guide, /RegionKit-assisted external manual labeling/);
-  assert.match(guide, /No RegionKit API, no embed, and no server-to-RegionKit publish/);
-  assert.match(regionKitPage, /active="labeling"/);
-  assert.match(labelingPage, /active="qa"/);
+  const workspace = source("app/structural-labeling/StructuralLabelingWorkspace.tsx");
+  assert.ok(regionKitPage.includes('redirect("/structural-labeling")'));
+  assert.ok(labelingPage.includes("<StructuralLabelingWorkspace"));
+  assert.ok(!labelingPage.includes("/structural-labeling/regionkit"));
+  assert.ok(workspace.includes("built-in editor: column, beam, or wall"));
 });
 
 test("visual QA reuses the existing private-source overlay editor", () => {
@@ -41,23 +40,25 @@ test("visual QA reuses the existing private-source overlay editor", () => {
   assert.match(workspace, /busy \|\| savedLabelCount === 0/);
 });
 
-test("visual QA workflow preserves the approved labeling classes and authority boundary", () => {
-  const guide = source("app/structural-labeling/StructuralLabelingWorkflowGuide.tsx");
-
-  assert.match(guide, /column, beam, or wall/);
-  assert.match(guide, /source-page PDF point boxes/);
-  assert.match(guide, /Owner approval does not mean dataset admission or training readiness/);
+test("native studio preserves approval boundary and historical revisions are read-only", () => {
+  const workspace = source("app/structural-labeling/StructuralLabelingWorkspace.tsx");
+  const route = source("app/api/structural-labeling/candidates/route.ts");
+  assert.ok(workspace.includes("Approval is not dataset admission or training readiness"));
+  assert.ok(workspace.includes("canEdit={canEdit && !historical"));
+  assert.ok(workspace.includes("includeApproved=1"));
+  assert.ok(route.includes('searchParams.get("includeApproved")'));
+  assert.ok(workspace.includes("Unsaved changes"));
 });
 
-test("RegionKit labeling page exposes the existing authenticated upload path for an empty queue", () => {
-  const page = source("app/structural-labeling/regionkit/page.tsx");
-  const uploadPanel = source("app/structural-labeling/regionkit/StructuralLabelingUploadPanel.tsx");
+test("native studio exposes the existing authenticated upload path for an empty queue", () => {
+  const page = source("app/structural-labeling/StructuralLabelingWorkspace.tsx");
+  const uploadPanel = source("app/structural-labeling/UploadDrawing.tsx");
   const uploadRoute = source("app/api/structural-labeling/upload/route.ts");
 
-  assert.match(page, /StructuralLabelingUploadPanel/);
+  assert.ok(page.includes("<UploadDrawing"));
   assert.match(uploadPanel, /\/api\/structural-labeling\/upload/);
-  assert.match(uploadPanel, /labeling\.upload/);
-  assert.match(uploadPanel, /Upload and Create Candidates/);
+  assert.ok(page.includes('has("labeling.upload")'));
+  assert.ok(uploadPanel.includes("Upload selected"));
   assert.match(uploadRoute, /projectGroupId/);
   assert.match(uploadRoute, /requireAuthenticatedUser/);
   assert.match(uploadRoute, /"labeling_create_source_candidates"/);
