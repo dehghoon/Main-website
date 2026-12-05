@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { Building2, ChevronDown, Clock3, Layers3, LifeBuoy, Snowflake, Tag, UsersRound } from "lucide-react";
+import { Building2, ChevronDown, Clock3, LifeBuoy, Snowflake, Tag, UsersRound } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { getSupabase } from "@/lib/supabase-browser";
 import { engineeringTools } from "@/lib/engineering-tools";
