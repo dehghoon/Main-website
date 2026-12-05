@@ -20,6 +20,9 @@ type Candidate = {
   project_group_id?: string;
   created_at?: string;
   unsuitable_reason?: string | null;
+  gpt7_exported_at?: string | null;
+  gpt7_commit_sha?: string | null;
+  gpt7_export_path?: string | null;
 };
 
 type Revision = {
@@ -32,6 +35,7 @@ type Revision = {
 };
 
 type WorkActivity = {
+  uploadedBy: string | null;
   startedBy: string | null;
   startedAt: string | null;
   lastSavedBy: string | null;
@@ -59,6 +63,7 @@ const STATUS: Record<string, string> = {
   "submitted-for-owner-qa": "Awaiting review", "owner-approved": "Approved",
   "owner-rejected": "Rejected", "revision-required": "Needs revision",
 };
+function handedOff(c: Candidate) { return Boolean(c.gpt7_exported_at && c.gpt7_commit_sha && c.gpt7_export_path); }
 const FINAL = new Set(["owner-approved", "owner-rejected", "unsuitable-for-labeling"]);
 function statusLabel(state?: string) { return state ? STATUS[state] ?? state : "Unknown"; }
 function dateLabel(value?: string) { return value ? new Date(value).toLocaleString() : ""; }
@@ -167,9 +172,11 @@ export default function StructuralLabelingWorkspace() {
   const ownerCanReview = has("labeling.owner_review");
   const ownerMonitor = (baseRole === "owner" || baseRole === "admin") && ownerCanReview;
   const activeCount = candidates.filter(c => c.workflow_state === "labeling-in-progress").length;
+  const notStartedCount = candidates.filter(c => ["candidate", "suitable-for-labeling"].includes(c.workflow_state)).length;
+  const sentCount = candidates.filter(handedOff).length;
   const waitingCount = candidates.filter(c => c.workflow_state === "submitted-for-owner-qa").length;
   const correctionCount = candidates.filter(c => c.workflow_state === "revision-required").length;
-  const employeeNames = [...new Set(Object.values(activity).flatMap(a => [a.startedBy, a.lastSavedBy]).filter((v): v is string => Boolean(v)))].sort();
+  const employeeNames = [...new Set(Object.values(activity).flatMap(a => [a.uploadedBy, a.startedBy, a.lastSavedBy]).filter((v): v is string => Boolean(v)))].sort();
   const canEdit =
     (state === "labeling-in-progress" && employeeCanAnnotate) ||
     (state === "submitted-for-owner-qa" && ownerCanReview);
@@ -184,10 +191,10 @@ export default function StructuralLabelingWorkspace() {
     (employeeCanAnnotate && ["candidate", "suitable-for-labeling", "labeling-in-progress", "revision-required"].includes(c.workflow_state)) ||
     (has("labeling.submit") && c.workflow_state === "labeling-in-progress");
   const visibleCandidates = candidates.filter((c) => {
-    const matches = filter === "all" || (filter === "owner-active" ? ["labeling-in-progress", "submitted-for-owner-qa", "revision-required"].includes(c.workflow_state) : filter === "tasks" ? needsAction(c) : filter === "archive" ? FINAL.has(c.workflow_state) : c.workflow_state === filter);
+    const matches = filter === "all" || (filter === "gpt7-sent" ? handedOff(c) : filter === "not-started" ? ["candidate", "suitable-for-labeling"].includes(c.workflow_state) : filter === "owner-active" ? ["labeling-in-progress", "submitted-for-owner-qa", "revision-required"].includes(c.workflow_state) : filter === "tasks" ? needsAction(c) : filter === "archive" ? FINAL.has(c.workflow_state) : c.workflow_state === filter);
     const work = activity[c.id];
-    const byEmployee = !ownerMonitor || !employeeFilter || work?.startedBy === employeeFilter || work?.lastSavedBy === employeeFilter;
-    return matches && byEmployee && [labelOf(c), c.project_group_id, c.page_id, ...(ownerMonitor ? [work?.startedBy, work?.lastSavedBy] : [])].some((v) => v?.toLowerCase().includes(query.trim().toLowerCase()));
+    const byEmployee = !ownerMonitor || !employeeFilter || work?.uploadedBy === employeeFilter || work?.startedBy === employeeFilter || work?.lastSavedBy === employeeFilter;
+    return matches && byEmployee && [labelOf(c), c.project_group_id, c.page_id, ...(ownerMonitor ? [work?.uploadedBy, work?.startedBy, work?.lastSavedBy] : [])].some((v) => v?.toLowerCase().includes(query.trim().toLowerCase()));
   });
   function recall(rev: number | null) {
     if (rev === viewRevision || saving || busy || (dirty && !window.confirm("Discard unsaved label changes to view a revision?"))) return;
@@ -340,11 +347,13 @@ export default function StructuralLabelingWorkspace() {
       {ownerMonitor && <section className="studio-owner-overview" aria-label="Owner work overview">
         <h2>Team work overview</h2>
         <div className="studio-owner-counts">
+          <button type="button" onClick={() => { setFilter("not-started"); setEmployeeFilter(""); setQueueOpen(true); }}><strong>{notStartedCount}</strong> Not started / ready</button>
+          <button type="button" onClick={() => { setFilter("gpt7-sent"); setEmployeeFilter(""); setQueueOpen(true); }}><strong>{sentCount}</strong> Sent to GPT-7 / YOLO inbox</button>
           <button type="button" onClick={() => { setFilter("labeling-in-progress"); setEmployeeFilter(""); setQueueOpen(true); }}><strong>{activeCount}</strong> In progress</button>
           <button type="button" onClick={() => { setFilter("submitted-for-owner-qa"); setEmployeeFilter(""); setQueueOpen(true); }}><strong>{waitingCount}</strong> Awaiting review</button>
           <button type="button" onClick={() => { setFilter("revision-required"); setEmployeeFilter(""); setQueueOpen(true); }}><strong>{correctionCount}</strong> Needs revision</button>
         </div>
-        <p>Open any in-progress drawing to inspect saved labels before submission. Activity reflects recorded starts and saved revisions, not live presence.</p>
+        <p>Open any in-progress drawing to inspect saved labels before submission. Uploaded by and Labeling by identify different roles. GPT-7 handoff does not confirm admission or training.</p>
         {activityError && <p role="status">{activityError}</p>}
       </section>}
       {manage && has("labeling.upload") && <UploadDrawing onDone={() => void refreshQueue().catch(e => setMessage(e.message))} onMessage={setMessage} />}
@@ -384,11 +393,13 @@ export default function StructuralLabelingWorkspace() {
           <label>Show <select value={filter} onChange={e => {setFilter(e.target.value); setEmployeeFilter("");}}>
             {ownerMonitor && <option value="owner-active">Team work overview ({activeCount + waitingCount + correctionCount})</option>}
             <option value="tasks">Needs my action ({candidates.filter(needsAction).length})</option>
+            <option value="gpt7-sent">Sent to GPT-7 / YOLO inbox ({sentCount})</option>
+            <option value="not-started">Not started / ready ({notStartedCount})</option>
             <option value="all">All drawings ({candidates.length})</option>
             <option value="archive">Archive ({candidates.filter(c => FINAL.has(c.workflow_state)).length})</option>
             {Object.entries(STATUS).map(([value, label]) => <option key={value} value={value}>{label} ({candidates.filter(c => c.workflow_state === value).length})</option>)}
           </select></label>
-          {ownerMonitor && <label>Employee (in-progress drawings) <select value={employeeFilter} onChange={e => {setEmployeeFilter(e.target.value); if(e.target.value) setFilter("labeling-in-progress");}}><option value="">All employees</option>{employeeNames.map(name => <option key={name} value={name}>{name}</option>)}</select></label>}
+          {ownerMonitor && <label>Employee (uploader or labeling actor) <select value={employeeFilter} onChange={e => {setEmployeeFilter(e.target.value); if(e.target.value) setFilter("all");}}><option value="">All employees</option>{employeeNames.map(name => <option key={name} value={name}>{name}</option>)}</select></label>}
           <p>{loading ? "Loading drawings…" : `${visibleCandidates.length} drawing(s)`}</p>
           <div className="candidate-list">
             {visibleCandidates.map((candidate) => {
@@ -425,7 +436,8 @@ export default function StructuralLabelingWorkspace() {
                     <span className="studio-status" data-state={candidate.workflow_state}>{statusLabel(candidate.workflow_state)}</span>
                     {candidate.page_index !== null ? ` · page ${candidate.page_index + 1}` : ""}
                   </small>
-                  {ownerMonitor && candidate.workflow_state === "labeling-in-progress" && <div className="studio-work-attribution"><small>Started by: {activityError ? "Unavailable" : work?.startedBy || "Not recorded"}</small>{work?.lastSavedBy && <small>Last saved by: {work.lastSavedBy}</small>}{work?.lastSavedAt && <small>Rev. {work.revisionNo} · {dateLabel(work.lastSavedAt)}</small>}</div>}
+                  {ownerMonitor && <div className="studio-work-attribution"><small>Uploaded by: {activityError ? "Unavailable" : work?.uploadedBy || "Not recorded"}</small><small>Labeling by: {activityError ? "Unavailable" : work?.startedBy || "Not started / not recorded"}</small>{work?.lastSavedBy && <small>Last saved by: {work.lastSavedBy}</small>}{work?.lastSavedAt && <small>Rev. {work.revisionNo} · {dateLabel(work.lastSavedAt)}</small>}</div>}
+                  {handedOff(candidate) && <small className="studio-status">Sent to GPT-7</small>}
                 </div>
               );
             })}
@@ -440,10 +452,12 @@ export default function StructuralLabelingWorkspace() {
               <div className="candidate-heading">
                 <h2>{labelOf(selectedCandidate)}</h2>
                 <p><span className="studio-status" data-state={state}>{statusLabel(state)}</span> · {latestRevision ? `Revision ${latestRevision.revision_no}` : "No saved revision"} · {savedLabelCount} saved labels</p>
-                {selectedCandidate.project_group_id && <p>Project: {selectedCandidate.project_group_id}</p>}
+                {selectedCandidate.project_group_id && !selectedCandidate.project_group_id.startsWith("upload:") && <p>Project: {selectedCandidate.project_group_id}</p>}
+                {ownerMonitor && <p><strong>Uploaded by:</strong> {activityError ? "Unavailable" : activity[selectedCandidate.id]?.uploadedBy || "Not recorded"}</p>}
+                {handedOff(selectedCandidate) && <p><strong>Sent to GPT-7 inbox:</strong> {dateLabel(selectedCandidate.gpt7_exported_at ?? undefined)}. Dataset admission / training not confirmed.</p>}
                 {state && ["revision-required", "owner-rejected"].includes(state) && <p className="studio-notice"><strong>Owner feedback:</strong> {reviewEvent?.reason || "No recorded reason available."} {dateLabel(reviewEvent?.created_at)}</p>}
                 {state === "unsuitable-for-labeling" && <p className="studio-notice">{selectedCandidate.unsuitable_reason}</p>}
-                {ownerMonitor && state === "labeling-in-progress" && <div className="studio-work-attribution"><p><strong>Started by:</strong> {activityError ? "Unavailable" : activity[selectedCandidate.id]?.startedBy || "Not recorded"} · {dateLabel(activity[selectedCandidate.id]?.startedAt ?? undefined)}</p><p><strong>Last saved by:</strong> {activityError ? "Unavailable" : activity[selectedCandidate.id]?.lastSavedBy || "No current-cycle save recorded"} · {dateLabel(activity[selectedCandidate.id]?.lastSavedAt ?? undefined)}</p><p>Owner monitoring only. Review actions become available after submission.</p></div>}
+                {ownerMonitor && <div className="studio-work-attribution"><p><strong>Labeling by:</strong> {activityError ? "Unavailable" : activity[selectedCandidate.id]?.startedBy || "Not recorded"} · {dateLabel(activity[selectedCandidate.id]?.startedAt ?? undefined)}</p><p><strong>Last saved by:</strong> {activityError ? "Unavailable" : activity[selectedCandidate.id]?.lastSavedBy || "No current-cycle save recorded"} · {dateLabel(activity[selectedCandidate.id]?.lastSavedAt ?? undefined)}</p>{state === "labeling-in-progress" && <p>Owner monitoring only. Review actions become available after submission.</p>}</div>}
                 {(!canEdit || historical) && <p>Read-only · {historical ? `Viewing revision ${viewRevision}` : statusLabel(state)}</p>}
                 {dirty && <p className="studio-notice" role="status">Unsaved changes — save before submitting or reviewing.</p>}
                 {!activeDetail && <p role="status">Loading drawing details…</p>}
@@ -536,6 +550,7 @@ export default function StructuralLabelingWorkspace() {
                 </section>
               )}
 
+              {ownerMonitor && state === "owner-approved" && <section className="action-panel"><h3>Reopen approved drawing</h3><p>{handedOff(selectedCandidate) ? "This drawing has been sent to GPT-7. Withdrawal must be acknowledged by GPT-7 before returning it for revision." : "Reopening requires a coordinated cancellation of any queued or in-flight GPT-7 handoff."} The existing approval and revision history will be preserved.</p><p>Reopen is not yet enabled; no dataset or approval status is changed here.</p></section>}
               {actionMessage && <p role="status" aria-live="polite" className="action-message">{actionMessage}</p>}
 
               <section className="studio-history" aria-label="Revision history">
@@ -551,7 +566,7 @@ export default function StructuralLabelingWorkspace() {
                   <strong>{statusLabel(e.new_state)}</strong><small>{e.actor_role || "Recorded actor"} · {dateLabel(e.created_at)}</small>
                   {e.reason && <p>{e.reason}</p>}
                 </div>)}
-                <details><summary>Technical details</summary><p>SHA-256: <code>{selectedCandidate.source_sha256}</code></p><pre>{JSON.stringify({ revisions: activeDetail?.revisions ?? [], audit: activeDetail?.audit ?? [] }, null, 2)}</pre></details>
+                {ownerMonitor && <details><summary>Technical reference</summary><p>Source fingerprint: <code>{selectedCandidate.source_sha256}</code></p>{selectedCandidate.gpt7_export_path && <p>GPT-7 export path: <code>{selectedCandidate.gpt7_export_path}</code></p>}</details>}
               </section>
             </>
           )}
