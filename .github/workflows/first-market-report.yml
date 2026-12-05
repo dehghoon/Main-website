@@ -1,0 +1,27 @@
+name: First competitor market report
+on:
+  push:
+    branches: [ops/first-market-report-20261205]
+    paths: [.github/workflows/first-market-report.yml]
+permissions:
+  contents: read
+jobs:
+  collect:
+    if: github.event.before == '01b3e785d6d9da2e7d42dac062da65a802e29373' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 01b3e785d6d9da2e7d42dac062da65a802e29373
+          persist-credentials: false
+      - name: Collect and privately store the approved CA and US report
+        env:
+          DATAFORSEO_ENABLED: 'true'
+          DATAFORSEO_LOGIN: ${{ secrets.DATAFORSEO_LOGIN }}
+          DATAFORSEO_PASSWORD: ${{ secrets.DATAFORSEO_PASSWORD }}
+          DATAFORSEO_REPORT_SECRET: ${{ secrets.DATAFORSEO_REPORT_SECRET }}
+        run: |
+          set -eu
+          : "${DATAFORSEO_LOGIN:?Missing API login}" "${DATAFORSEO_PASSWORD:?Missing API password}" "${DATAFORSEO_REPORT_SECRET:?Missing report secret}"
+          node scripts/seo/dataforseo-market.mjs
