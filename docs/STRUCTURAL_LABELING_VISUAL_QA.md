@@ -1,3 +1,22 @@
+# Structural Labeling — native studio (proposed preview)
+ 
+The native editor at `/structural-labeling` is the single operational entry point. The former RegionKit page redirects to it. Legacy RegionKit code and contracts are retained for rollback; no external editor is required.
+
+## Operator workflow
+1. Open Drawings or Sources & access (upload permission required).
+2. Select a candidate, assess suitability and start labeling.
+3. Draw column, beam, or wall annotations in the existing editor.
+4. Save a revision; inspect the overlay and submit for Owner QA.
+5. Owner reviews, optionally saves adjudication within existing permission rules, and approves, requests revision (reason required), or rejects (reason required).
+6. Recall historical revisions read-only. Approved and rejected candidates appear in Archive; do not reopen terminal workflow states. Owner approval is not dataset admission or training readiness.
+
+## Invariants and verification
+Existing Supabase permissions, RLS, RPC transitions, private sources, PDF-point transforms, annotation classes and GPT-7 export contracts are unchanged. The optional includeApproved query only widens the authenticated read list, not write privileges. No migration, historical apply, training, or production merge is authorized.
+
+Run npm run test:labeling, npm run typecheck, npm run build, plus authenticated desktop/mobile preview checks before merge. Test operator and owner independently, approved history, stale selection, unsaved changes, revision-required and rejection, and GPT-7 handoff recovery.
+
+## Prior operational workflow (historical reference)
+ 
 # Structural Labeling Visual QA Workflow
 
 ## Scope
