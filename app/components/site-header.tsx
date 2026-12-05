@@ -152,7 +152,6 @@ export default function SiteHeader() {
           <div className="navDropdown knowledgeDropdown">
             <a href="/knowledge/documentation">Documentation</a>
             <a href="/structural-labeling"><Tag size={16} /> Structural Labeling</a>
-            <a href="/structural-labeling/regionkit"><Layers3 size={16} /> RegionKit</a>
           </div>
         </div>
         <a href="/blog">Blog</a>
