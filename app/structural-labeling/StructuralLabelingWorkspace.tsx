@@ -148,7 +148,7 @@ export default function StructuralLabelingWorkspace() {
 
   const activeDetail = detail?.candidate.id === selected ? detail : null;
   const latestRevision = activeDetail?.revisions.at(-1) ?? null;
-  const historical = viewRevision !== null && viewRevision !== latestRevision?.revision_no;
+  const historical = viewRevision !== null;
   const shownRevisions = historical ? (activeDetail?.revisions ?? []).filter((r) => r.revision_no <= viewRevision!) : activeDetail?.revisions ?? [];
   const reviewEvent = [...(activeDetail?.audit ?? [])].reverse().find((e) => e.new_state === "revision-required" || e.new_state === "owner-rejected");
   const needsAction = (c: Candidate) =>
@@ -160,7 +160,7 @@ export default function StructuralLabelingWorkspace() {
     return matches && [labelOf(c), c.project_group_id, c.page_id].some((v) => v?.toLowerCase().includes(query.trim().toLowerCase()));
   });
   function recall(rev: number | null) {
-    if (saving || busy || (dirty && !window.confirm("Discard unsaved label changes to view a revision?"))) return;
+    if (rev === viewRevision || saving || busy || (dirty && !window.confirm("Discard unsaved label changes to view a revision?"))) return;
     setDirty(false); setViewRevision(rev); setReason("");
   }
   const savedLabelCount = latestRevision?.annotations?.length ?? 0;
@@ -412,7 +412,7 @@ export default function StructuralLabelingWorkspace() {
 
               {state === "candidate" && employeeCanAnnotate && (
                 <div className="action-row">
-                  <button disabled={busy} onClick={() => void action("mark-suitable")}>
+                  <button disabled={busy || !activeDetail || historical} onClick={() => void action("mark-suitable")}>
                     Suitable for labeling
                   </button>
                   <input
@@ -421,7 +421,7 @@ export default function StructuralLabelingWorkspace() {
                     placeholder="Unsuitable reason"
                   />
                   <button
-                    disabled={busy || !reason.trim() || dirty || saving}
+                    disabled={busy || !activeDetail || historical || !reason.trim() || dirty || saving}
                     onClick={() => void action("mark-unsuitable", reason)}
                   >
                     Unsuitable for labeling
@@ -431,7 +431,7 @@ export default function StructuralLabelingWorkspace() {
 
               {(state === "suitable-for-labeling" || state === "revision-required") &&
                 employeeCanAnnotate && (
-                  <button disabled={busy} onClick={() => void action("start-labeling")}>
+                  <button disabled={busy || !activeDetail || historical} onClick={() => void action("start-labeling")}>
                     Start / Resume Labeling
                   </button>
                 )}
@@ -446,8 +446,8 @@ export default function StructuralLabelingWorkspace() {
                   onDirtyChange={setDirty}
                   onSavingChange={setSaving}
                   onSaved={() => {
-                    void refreshDetail(selectedCandidate.id);
-                    void refreshQueue();
+                    void refreshDetail(selectedCandidate.id).catch(e => setMessage(e.message));
+                    void refreshQueue().catch(e => setMessage(e.message));
                   }}
                   onMessage={setMessage}
                 />
