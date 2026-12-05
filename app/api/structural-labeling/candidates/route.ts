@@ -15,12 +15,10 @@ export async function GET(request: NextRequest) {
         .from("structural_labeling_permissions")
         .select("permission")
         .eq("user_id", user.id),
-      supabase
-        .from("structural_labeling_candidates")
-        .select("*")
-        .is("deleted_at", null)
-        .neq("workflow_state", "owner-approved")
-        .order("created_at", { ascending: true }),
+      (request.nextUrl.searchParams.get("includeApproved") === "1"
+        ? supabase.from("structural_labeling_candidates").select("*").is("deleted_at", null)
+        : supabase.from("structural_labeling_candidates").select("*").is("deleted_at", null).neq("workflow_state", "owner-approved")
+      ).order("created_at", { ascending: true }),
     ]);
 
     if (permissionError) throw new Error(permissionError.message);
