@@ -9,7 +9,8 @@ type Audit={run_id:number;payload:{generated_at:string;pages:Page[];publicResear
 type Workflow={id:number;status:string;conclusion:string|null;created_at:string;active:boolean};
 type MarketRow={url:string;country:string;status:string;organicKeywords:number|null;organicTraffic:number|null;cost:number|null;keywords:{keyword:string;position:number|null;volume:number|null}[]};
 type MarketReport={generated_at:string;status:string;rows:MarketRow[]};
-type State={marketReports?:MarketReport[];marketError?:string|null;targets:{name:string;url:string;baseline?:boolean}[];reports:any[];audits:Audit[];workflow?:Workflow|null;error?:string|null;googleError?:string};
+type VisitRow={report_month:string;url:string;country:string;visits:number|null;source:string;status:string};
+type State={monthlyVisits?:VisitRow[];monthlyVisitsError?:boolean;marketReports?:MarketReport[];marketError?:string|null;targets:{name:string;url:string;baseline?:boolean}[];reports:any[];audits:Audit[];workflow?:Workflow|null;error?:string|null;googleError?:string};
 const cats=['performance','accessibility','best-practices','seo'];
 const metrics=['first-contentful-paint','largest-contentful-paint','total-blocking-time','cumulative-layout-shift','speed-index'];
 export default function CompetitorWorkspace({token,preview=false}:{token:string;preview?:boolean}){
@@ -42,6 +43,21 @@ export default function CompetitorWorkspace({token,preview=false}:{token:string;
  {error&&<p role="alert">{t('Report unavailable; retry.','گزارش قابل دریافت نیست.')}</p>}
  <section className={styles.box}><h4>{t('Reviewed target list','فهرست سایت‌های بررسی')}</h4>{state?.targets.map(x=><p key={x.url} dir="ltr">{x.name} · {x.url}{x.baseline?' (baseline)':''}</p>)}<p><a href="https://github.com/dehghoon/Main-website/blob/main/scripts/seo/competitors.json" target="_blank" rel="noreferrer">{t('Manage reviewed targets in GitHub','مدیریت فهرست در گیت‌هاب')}</a> · <a href="https://github.com/dehghoon/Main-website/actions/workflows/competitor-weekly-audit.yml" target="_blank" rel="noreferrer">{t('Run / view scheduled audit','اجرای دستی و مشاهده بررسی')}</a></p></section>
  <section className={styles.box}><h4>{t('Technical benchmark','مقایسه فنی')}</h4>{!audit?<p>{t('No audit available yet; check workflow status.','هنوز نتیجه بررسی موجود نیست؛ وضعیت اجرا را بررسی کنید.')}</p>:<><p>{formatCommandCenterDate(audit.generated_at)} · {t('Previous audit: ','بررسی قبل: ')}{previous?formatCommandCenterDate(previous.generated_at):'—'}</p><div className={styles.scroll}><table className={styles.technicalTable}><thead><tr><th>{t('Site / device','سایت / دستگاه')}</th>{cats.map(k=><th key={k}>{k}</th>)}{metrics.map(k=><th key={k}>{k}</th>)}</tr></thead><tbody>{audit.pages.map(p=><tr key={p.url+p.strategy}><td dir="ltr">{p.name} · {p.strategy}{p.error?' · failed':''}</td>{cats.map(k=>{const old=previous?.pages.find(q=>q.url===p.url&&q.strategy===p.strategy)?.scores?.[k];const cur=p.scores?.[k];return <td key={k}>{n(cur)}{typeof old==='number'&&typeof cur==='number'&&<small> ({cur-old>0?'+':''}{cur-old})</small>}</td>;})}{metrics.map(k=><td key={k}>{displayMetric(k,p.metrics?.[k])}</td>)}</tr>)}</tbody></table></div>{audit.pages.map(p=><details key={p.url+p.strategy}><summary dir="auto">{p.name} · {p.strategy} · {p.error?'Failed':p.issues?.length||0}</summary>{p.issues?.map(i=><div key={i.id} dir="auto"><strong>{i.title}</strong><p>{i.description}</p>{i.savingsMs>0&&<p>{n(i.savingsMs)} ms</p>}</div>)}</details>)}</>}</section>
+ <section className={styles.box}>
+ <h4>{t('Monthly website visits · all channels','بازدید ماهانهٔ وب‌سایت از همهٔ کانال‌ها')}</h4>
+ <p>{t('Visits include repeat sessions. Worldwide includes Canada and the US. Competitor figures are estimates.','بازدیدها شامل مراجعه‌های تکراری است. آمار جهانی شامل کانادا و آمریکا هم می‌شود. اعداد رقبا تخمینی هستند.')}</p>
+ {state?.monthlyVisitsError?<p role="alert">{t('Monthly visits could not be loaded.','دریافت گزارش ماهانه ممکن نشد.')}</p>:!state?.monthlyVisits?.length?<p>{t('No monthly report is available yet.','هنوز گزارش ماهانه موجود نیست.')}</p>:<>
+ <p>{t('Report month','ماه گزارش')} · {state.monthlyVisits[0].report_month.slice(0,7)}</p>
+ <div className={styles.scroll}><table><thead><tr><th>{t('Site','سایت')}</th>{['CA','US','WW'].map(c=><th key={c}>{c==='WW'?t('Worldwide','جهانی'):c}</th>)}<th>{t('Source','منبع')}</th></tr></thead>
+ <tbody>{state.targets.map(target=>{
+   const rows=state.monthlyVisits!.filter(row=>row.report_month===state.monthlyVisits![0].report_month&&row.url===target.url);
+   return <tr key={target.url}><th scope="row">{target.name}</th>{['CA','US','WW'].map(c=>{
+     const row=rows.find(item=>item.country===c);
+     const label=row?.status==='available'?n(row.visits,0):row?.status==='credit_limit'?t('Provider credit limit','اتمام اعتبار منبع'):row?.status==='product_page'?t('Product page','صفحهٔ محصول'):t('Unavailable','داده موجود نیست');
+     return <td key={c}>{label}</td>;
+   })}<td>{[...new Set(rows.filter(row=>row.status!=='product_page').map(row=>row.source))].join(' / ')||'—'}</td></tr>;
+ })}</tbody></table></div></>}
+ </section>
  <section className={styles.box}><h4>{t('Traffic and search keywords','بازدید و کلمات کلیدی')}</h4>
  <p className={styles.note}>{t('Competitor visits and ranked keywords require an independent SEO data provider. DataForSEO supplies country-specific organic search estimates when configured. Observed page phrases are content evidence only, not ranked keywords. Linkoteq active users are measured by GA4 and cannot be compared directly with estimated monthly visits.','بازدید و رتبه کلمات کلیدی رقبا نیازمند منبع مستقل SEO است. پس از فعال‌سازی DataForSEO، تخمین جستجوی ارگانیک هر کشور نمایش داده می‌شود. عبارت‌های صفحات فقط شواهد محتوایی هستند، نه رتبه جستجو. کاربران فعال لینکوتک از GA4 اندازه‌گیری می‌شوند و با بازدید تخمینی ماهانه قابل مقایسه مستقیم نیستند.')}</p>
  {market?<p>{formatCommandCenterDate(market.generated_at)} · DataForSEO Labs · {market.status} · USD {n(market.rows.reduce((total,row)=>total+(row.cost||0),0),4)} {t('reported task costs (may be incomplete)','هزینه ثبت‌شده درخواست‌ها (ممکن است ناقص باشد)')}</p>:<p>{t('No private market report yet. DataForSEO remains disabled until configuration is complete.','هنوز گزارش خصوصی بازار موجود نیست. DataForSEO تا تکمیل تنظیمات غیرفعال است.')}</p>}
