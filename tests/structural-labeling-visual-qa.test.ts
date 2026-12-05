@@ -74,11 +74,23 @@ test("owner work monitoring uses authenticated recorded activity without grantin
   assert.ok(route.includes('permissionList.includes("labeling.workspace")'));
   assert.ok(route.includes('labeling_list_employee_permissions'));
   assert.ok(route.includes('.in("prior_state", ["suitable-for-labeling", "revision-required"])'));
-  assert.ok(route.includes('.eq("revision_kind", "employee-draft")'));
+  assert.ok(route.includes('.in("revision_kind", ["employee-draft", "employee-submission"])'));
   assert.ok(route.includes('private, no-store'));
   assert.ok(workspace.includes('Team work overview'));
-  assert.ok(workspace.includes('Started by:'));
+  assert.ok(workspace.includes('Labeling by:'));
   assert.ok(workspace.includes('Last saved by:'));
   assert.ok(workspace.includes('baseRole === "employee" && has("labeling.annotate")'));
   assert.ok(workspace.includes('Owner monitoring only. Review actions become available after submission.'));
+});
+
+test("owner can distinguish upload, label and recorded GPT-7 handoff", () => {
+ const route = source("app/api/structural-labeling/candidates/route.ts");
+ const ui = source("app/structural-labeling/StructuralLabelingWorkspace.tsx");
+ assert.ok(route.includes("uploadedBy: name(c.created_by)"));
+ assert.ok(ui.includes("Uploaded by:"));
+ assert.ok(ui.includes("Labeling by:"));
+ assert.ok(ui.includes("gpt7-sent"));
+ assert.ok(ui.includes("c.gpt7_exported_at && c.gpt7_commit_sha && c.gpt7_export_path"));
+ assert.ok(!ui.includes("JSON.stringify({ revisions:"));
+ assert.ok(ui.includes("Withdrawal must be acknowledged by GPT-7"));
 });
