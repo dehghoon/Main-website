@@ -380,8 +380,8 @@ export default function StructuralLabelingWorkspace() {
       <section className={`labeling-grid studio-grid${queueOpen ? " queue-open" : ""}`}>
         <aside className="candidate-queue">
           <h2>Drawings</h2>
-          <label>Search drawings <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Filename or project" /></label>
-          <label>Show <select value={filter} onChange={e => setFilter(e.target.value)}>
+          <label>Search drawings <input value={query} onChange={e => setQuery(e.target.value)} placeholder={ownerMonitor ? "Filename, project or employee" : "Filename or project"} /></label>
+          <label>Show <select value={filter} onChange={e => {setFilter(e.target.value); setEmployeeFilter("");}}>
             {ownerMonitor && <option value="owner-active">Team work overview ({activeCount + waitingCount + correctionCount})</option>}
             <option value="tasks">Needs my action ({candidates.filter(needsAction).length})</option>
             <option value="all">All drawings ({candidates.length})</option>
@@ -425,7 +425,7 @@ export default function StructuralLabelingWorkspace() {
                     <span className="studio-status" data-state={candidate.workflow_state}>{statusLabel(candidate.workflow_state)}</span>
                     {candidate.page_index !== null ? ` · page ${candidate.page_index + 1}` : ""}
                   </small>
-                  {ownerMonitor && candidate.workflow_state === "labeling-in-progress" && <div className="studio-work-attribution"><small>Started by: {work?.startedBy || "Not recorded"}</small>{work?.lastSavedBy && <small>Last saved by: {work.lastSavedBy}</small>}{work?.lastSavedAt && <small>{dateLabel(work.lastSavedAt)}</small>}</div>}
+                  {ownerMonitor && candidate.workflow_state === "labeling-in-progress" && <div className="studio-work-attribution"><small>Started by: {activityError ? "Unavailable" : work?.startedBy || "Not recorded"}</small>{work?.lastSavedBy && <small>Last saved by: {work.lastSavedBy}</small>}{work?.lastSavedAt && <small>Rev. {work.revisionNo} · {dateLabel(work.lastSavedAt)}</small>}</div>}
                 </div>
               );
             })}
@@ -443,7 +443,7 @@ export default function StructuralLabelingWorkspace() {
                 {selectedCandidate.project_group_id && <p>Project: {selectedCandidate.project_group_id}</p>}
                 {state && ["revision-required", "owner-rejected"].includes(state) && <p className="studio-notice"><strong>Owner feedback:</strong> {reviewEvent?.reason || "No recorded reason available."} {dateLabel(reviewEvent?.created_at)}</p>}
                 {state === "unsuitable-for-labeling" && <p className="studio-notice">{selectedCandidate.unsuitable_reason}</p>}
-                {ownerMonitor && state === "labeling-in-progress" && <div className="studio-work-attribution"><p><strong>Started by:</strong> {activity[selectedCandidate.id]?.startedBy || "Not recorded"} · {dateLabel(activity[selectedCandidate.id]?.startedAt ?? undefined)}</p><p><strong>Last saved by:</strong> {activity[selectedCandidate.id]?.lastSavedBy || "No current-cycle save recorded"} · {dateLabel(activity[selectedCandidate.id]?.lastSavedAt ?? undefined)}</p><p>Owner monitoring only. Review actions become available after submission.</p></div>}
+                {ownerMonitor && state === "labeling-in-progress" && <div className="studio-work-attribution"><p><strong>Started by:</strong> {activityError ? "Unavailable" : activity[selectedCandidate.id]?.startedBy || "Not recorded"} · {dateLabel(activity[selectedCandidate.id]?.startedAt ?? undefined)}</p><p><strong>Last saved by:</strong> {activityError ? "Unavailable" : activity[selectedCandidate.id]?.lastSavedBy || "No current-cycle save recorded"} · {dateLabel(activity[selectedCandidate.id]?.lastSavedAt ?? undefined)}</p><p>Owner monitoring only. Review actions become available after submission.</p></div>}
                 {(!canEdit || historical) && <p>Read-only · {historical ? `Viewing revision ${viewRevision}` : statusLabel(state)}</p>}
                 {dirty && <p className="studio-notice" role="status">Unsaved changes — save before submitting or reviewing.</p>}
                 {!activeDetail && <p role="status">Loading drawing details…</p>}
