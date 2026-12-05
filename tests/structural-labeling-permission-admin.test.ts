@@ -37,7 +37,7 @@ test("permission mutations are server-side, audited, and audit rows are immutabl
 });
 
 test("permission UI exposes only operational employee permissions", () => {
-  const page = source("app/structural-labeling/regionkit/page.tsx");
+  const page = source("app/structural-labeling/StructuralLabelingWorkspace.tsx");
   const ui = source("app/structural-labeling/regionkit/StructuralLabelingPermissionAdmin.tsx");
 
   assert.match(page, /StructuralLabelingPermissionAdmin/);

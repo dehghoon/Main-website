@@ -18,9 +18,13 @@ function valid(v:unknown):v is TransformMetadata{
 }
 function obb(a:Annotation):OrientedBBox{return a.oriented_bbox??{center_x:(a.bbox.xmin+a.bbox.xmax)/2,center_y:(a.bbox.ymin+a.bbox.ymax)/2,width:a.bbox.xmax-a.bbox.xmin,height:a.bbox.ymax-a.bbox.ymin,rotation_deg:0}}
 
-export default function EnhancedAnnotationEditor({candidate,revisions,canEdit,onSaved,onMessage}:{candidate:C;revisions:R[];canEdit:boolean;onSaved:()=>void;onMessage:(m:string)=>void}){
+export default function EnhancedAnnotationEditor({candidate,revisions,canEdit:allowedToEdit,onSaved,onMessage,onDirtyChange,onSavingChange}:{candidate:C;revisions:R[];canEdit:boolean;onSaved:()=>void;onMessage:(m:string)=>void;onDirtyChange?:(v:boolean)=>void;onSavingChange?:(v:boolean)=>void}){
  const latest=revisions.at(-1),ct=valid(candidate.transform_metadata)?candidate.transform_metadata:null,t=latest?.transform_metadata??ct;
  const [focused,setFocused]=useState(false),[a,setA]=useState<Annotation[]>(clone(latest?.annotations??[])),[hist,setHist]=useState<Annotation[][]>([]),[cls,setCls]=useState<LabelClass>("column"),[tool,setTool]=useState<Tool>("draw"),[rotate,setRotate]=useState(false),[selected,setSelected]=useState<string|null>(null),[line,setLine]=useState(3),[font,setFont]=useState(12),[zoom,setZoom]=useState(100),[start,setStart]=useState<Point2D|null>(null),[dragEnd,setDragEnd]=useState<Point2D|null>(null),[w,setW]=useState(0),[rotBase,setRotBase]=useState<Annotation[]|null>(null);
+ const [saving,setSaving]=useState(false);
+ const canEdit=allowedToEdit&&!saving;
+ const dirty=JSON.stringify(a)!==JSON.stringify(clone(latest?.annotations??[]));
+ useEffect(()=>{onDirtyChange?.(dirty)},[dirty,onDirtyChange]);
  const host=useRef<HTMLDivElement>(null);
  const drawPointer = useRef<{id: number; start: Point2D} | null>(null);
  useEffect(()=>{setA(clone(latest?.annotations??[]));setHist([]);setSelected(null);setTool("draw");setRotate(false);cancelDraw()},[candidate.id,latest?.revision_no]);
@@ -95,23 +99,23 @@ export default function EnhancedAnnotationEditor({candidate,revisions,canEdit,on
  const endRotate=(e:PE<SVGSVGElement>)=>{if(!rotBase)return;e.preventDefault();setHist(h=>[...h,clone(rotBase)].slice(-100));setRotBase(null)};
  const isDrawing = canEdit && tool === "draw";
  const canSelect = tool === "select" || (tool === "draw" && rotate);
- const save=async()=>{try{validateRoundTrip(t,.01);assertAnnotationsValid(a,t);await labelingApi("/api/structural-labeling/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({candidateId:candidate.id,action:"save-revision",annotations:a,transform:t})});onMessage("Annotation revision saved.");onSaved()}catch(e){onMessage(e instanceof Error?e.message:"Save failed")}};
+ const save=async()=>{if(!canEdit)return;setSaving(true);onSavingChange?.(true);try{validateRoundTrip(t,.01);assertAnnotationsValid(a,t);await labelingApi("/api/structural-labeling/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({candidateId:candidate.id,action:"save-revision",annotations:a,transform:t})});onMessage("Annotation revision saved.");onSaved()}catch(e){onMessage(e instanceof Error?e.message:"Save failed")}finally{setSaving(false);onSavingChange?.(false)}};
 
  return <section className={`structural-annotation-workspace${focused?" is-focused":""}`} style={{width:"100%",background:"#fff"}}>
   <div className="structural-annotation-toolbar" style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",padding:"10px 0",position:"sticky",top:0,zIndex:20,background:"#fff"}}>
    <button type="button" className="structural-focus-toggle" onClick={()=>setFocused(v=>!v)} aria-pressed={focused}>{focused?"Exit focus":"Focus workspace"}</button>
    <button type="button" aria-pressed={tool === "pan"} onClick={() => {cancelDraw();setTool("pan")}}>Pan</button>
-   <strong>Label:</strong>
-   {LABEL_CLASSES.map(x=><button key={x} disabled={!canEdit} aria-pressed={tool==="draw"&&cls===x} onClick={()=>{cancelDraw();setCls(x);setTool("draw");setSelected(null)}}>{x}</button>)}
-   <label style={{display:"inline-flex",gap:6,alignItems:"center",padding:"4px 7px",border:"1px solid #94a3b8",borderRadius:6}}>
+   {canEdit&&<strong>Label:</strong>}
+   {canEdit&&LABEL_CLASSES.map(x=><button key={x} disabled={!canEdit} aria-pressed={tool==="draw"&&cls===x} onClick={()=>{cancelDraw();setCls(x);setTool("draw");setSelected(null)}}>{x}</button>)}
+   {canEdit&&<label style={{display:"inline-flex",gap:6,alignItems:"center",padding:"4px 7px",border:"1px solid #94a3b8",borderRadius:6}}>
     <input type="checkbox" checked={rotate} disabled={!canEdit} onChange={e=>{const v=e.target.checked;setRotate(v);cancelDraw();if(v)setTool("select")}}/>Rotate box
-   </label>
+   </label>}
    <button disabled={!canEdit} aria-pressed={tool==="select"} onClick={()=>{setTool(tool==="select"?"draw":"select");cancelDraw()}}>{tool==="select"?"Exit select":"Select"}</button>
    <button disabled={!canEdit||!selected} onClick={del}>Delete selected</button>
    <label title="Display only">Box line <input type="range" min={1} max={8} value={line} onChange={e=>setLine(+e.target.value)}/>{line}px</label>
    <label title="Display only">Label font <input type="range" min={8} max={24} value={font} onChange={e=>setFont(+e.target.value)}/>{font}px</label>
    <button type="button" aria-label="Zoom out" onClick={()=>setZoom(z=>Math.max(10,z-10))}>−</button><input aria-label="Zoom percentage" type="range" min={10} max={500} step={10} value={zoom} onChange={e=>setZoom(+e.target.value)}/><strong>{zoom}%</strong><button type="button" aria-label="Zoom in" onClick={()=>setZoom(z=>Math.min(500,z+10))}>+</button>
-   <button disabled={!canEdit||!hist.length} onClick={undo}>Undo</button>{canEdit&&<button onClick={()=>void save()}>Save revision</button>}
+   <button disabled={!canEdit||!hist.length} onClick={undo}>Undo</button>{allowedToEdit&&<button disabled={saving} onClick={()=>void save()}>{saving?"Saving…":"Save revision"}</button>}
   </div>
   <p>{tool === "pan" || !canEdit
    ? "Swipe or scroll to move around the drawing. Use the zoom controls to change the scale."

@@ -1,20 +1,7 @@
-import StructuralLabelingWorkflowGuide from "../StructuralLabelingWorkflowGuide";
-import RegionKitImageDownloadPanel from "./RegionKitImageDownloadPanel";
-import RegionKitWorkspace from "./RegionKitWorkspace";
-import StructuralLabelingPermissionAdmin from "./StructuralLabelingPermissionAdmin";
-import StructuralLabelingUploadPanel from "./StructuralLabelingUploadPanel";
-import styles from "./RegionKitPage.module.css";
+import { redirect } from "next/navigation";
 
+// Keep old bookmarks working. The native editor is the operational entry point.
+// Legacy import components and contracts are retained for rollback.
 export default function RegionKitPage() {
-  return (
-    <>
-      <StructuralLabelingWorkflowGuide active="labeling" />
-      <StructuralLabelingPermissionAdmin />
-      <StructuralLabelingUploadPanel />
-      <RegionKitImageDownloadPanel />
-      <div className={styles.workspace}>
-        <RegionKitWorkspace />
-      </div>
-    </>
-  );
+  redirect("/structural-labeling");
 }

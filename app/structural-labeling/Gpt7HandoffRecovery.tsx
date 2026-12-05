@@ -14,6 +14,7 @@ type ApprovedCandidate = {
 
 type ListResponse = {
   candidates: ApprovedCandidate[];
+  exportAvailable?: boolean;
 };
 
 type RenderInitResponse = {
@@ -112,17 +113,19 @@ async function renderPdfPage(
   }
 }
 
-export default function Gpt7HandoffRecovery() {
+export default function Gpt7HandoffRecovery({ candidateId, onComplete }: { candidateId?: string; onComplete?: () => void }) {
   const [candidates, setCandidates] = useState<ApprovedCandidate[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [available, setAvailable] = useState(false);
 
   async function load() {
     try {
       const body = await labelingApi<ListResponse>(
-        "/api/structural-labeling/gpt7-handoffs/retry",
+        "/api/structural-labeling/gpt7-handoffs/retry" + (candidateId ? "?candidateId=" + encodeURIComponent(candidateId) : ""),
       );
-      setCandidates(body.candidates ?? []);
+      setAvailable(body.exportAvailable === true);
+      setCandidates((body.candidates ?? []).filter(c => !candidateId || c.id === candidateId));
     } catch (error) {
       const text = error instanceof Error ? error.message : "";
       if (!text.includes("labeling_owner_review_permission_required")) setMessage(text);
@@ -131,9 +134,10 @@ export default function Gpt7HandoffRecovery() {
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [candidateId]);
 
   async function retry(candidateId: string) {
+    if (!available || busyId !== null) return;
     setBusyId(candidateId);
     setMessage("Preparing GPT-7 handoff...");
 
@@ -148,7 +152,8 @@ export default function Gpt7HandoffRecovery() {
       );
 
       if (!isRenderInit(start)) {
-        setMessage(`GPT-7 handoff complete. Commit: ${start.commitSha}. Export: ${start.exportPath}`);
+        setMessage("GPT-7 handoff completed.");
+        onComplete?.();
         await load();
         return;
       }
@@ -171,7 +176,7 @@ export default function Gpt7HandoffRecovery() {
       if (uploadError) throw new Error(uploadError.message);
 
       setMessage("Completing GPT-7 handoff...");
-      const body = await labelingApi<RetryResponse>(
+      await labelingApi<RetryResponse>(
         "/api/structural-labeling/gpt7-handoffs/retry",
         {
           method: "POST",
@@ -187,10 +192,11 @@ export default function Gpt7HandoffRecovery() {
         },
       );
 
-      setMessage(`GPT-7 handoff complete. Commit: ${body.commitSha}. Export: ${body.exportPath}`);
+      setMessage("GPT-7 handoff completed.");
+      onComplete?.();
       await load();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "GPT-7 handoff retry failed");
+      setMessage("GPT-7 handoff retry failed. See Command Center diagnostics.");
     } finally {
       setBusyId(null);
     }
@@ -200,15 +206,15 @@ export default function Gpt7HandoffRecovery() {
 
   return (
     <section style={{ maxWidth: 1440, margin: "16px auto 0", padding: "14px 20px", border: "1px solid #cbd5e1", borderRadius: 8 }}>
-      <h2>GPT-7 Handoff Recovery</h2>
-      <p>Owner-approved candidates can be exported again without repeating Owner QA approval.</p>
+      <h3>GPT-7 delivery pending</h3>
+      <p>{available ? "No completed handoff receipt is recorded. Retry if the prior export did not complete." : "Export is unavailable in this environment. See Command Center → Operations → Tools → Structural Labeling."}</p>
       {candidates.map((candidate) => (
         <div key={candidate.id} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
           <span>
             {candidate.original_filename || candidate.id}
             {candidate.page_index != null ? ` · page ${candidate.page_index + 1}` : ""}
           </span>
-          <button disabled={busyId !== null} onClick={() => void retry(candidate.id)}>
+          <button disabled={!available || busyId !== null} onClick={() => void retry(candidate.id)}>
             {busyId === candidate.id ? "Retrying..." : "Retry GPT-7 handoff"}
           </button>
         </div>

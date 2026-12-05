@@ -52,7 +52,6 @@ const knowledgeLinks = [
  ["Excel Calculators", accountOrigin + "/learning/workbooks"],
  ["Documentation", base + "/knowledge/documentation"],
  ["Structural Labeling", base + "/structural-labeling"],
- ["RegionKit", base + "/structural-labeling/regionkit"],
 ];
 const platformLinks = [
  ["AI Platform", base + "/#platform"],
