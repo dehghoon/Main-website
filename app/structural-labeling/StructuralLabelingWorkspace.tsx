@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import UploadDrawing from "./UploadDrawing";
 import AnnotationEditor from "./AnnotationEditor";
+import StructuralLabelingPermissionAdmin from "./regionkit/StructuralLabelingPermissionAdmin";
 import { labelingApi } from "./client";
 import type { Annotation, TransformMetadata } from "../../lib/structural-labeling/contract";
 
@@ -16,6 +17,9 @@ type Candidate = {
   source_sha256: string;
   transform_metadata: unknown;
   duplicate_of: string | null;
+  project_group_id?: string;
+  created_at?: string;
+  unsuitable_reason?: string | null;
 };
 
 type Revision = {
@@ -23,12 +27,14 @@ type Revision = {
   transform_metadata: TransformMetadata;
   revision_no: number;
   revision_kind: string;
+  created_at?: string;
+  created_by?: string;
 };
 
 type Detail = {
   candidate: Candidate;
   revisions: Revision[];
-  audit: unknown[];
+  audit: Array<{ event_id?: string; actor_role?: string; actor_id?: string; new_state?: string; reason?: string | null; created_at?: string }>;
 };
 
 const DELETABLE_STATES = new Set([
@@ -38,6 +44,16 @@ const DELETABLE_STATES = new Set([
   "labeling-in-progress",
   "revision-required",
 ]);
+
+const STATUS: Record<string, string> = {
+  candidate: "Not started", "suitable-for-labeling": "Ready to label",
+  "unsuitable-for-labeling": "Unsuitable", "labeling-in-progress": "In progress",
+  "submitted-for-owner-qa": "Awaiting review", "owner-approved": "Approved",
+  "owner-rejected": "Rejected", "revision-required": "Needs revision",
+};
+const FINAL = new Set(["owner-approved", "owner-rejected", "unsuitable-for-labeling"]);
+function statusLabel(state?: string) { return state ? STATUS[state] ?? state : "Unknown"; }
+function dateLabel(value?: string) { return value ? new Date(value).toLocaleString() : ""; }
 
 function labelOf(candidate: Candidate) {
   return candidate.original_filename || candidate.page_id || candidate.id;
@@ -53,6 +69,33 @@ export default function StructuralLabelingWorkspace() {
   const [actionMessage, setActionMessage] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("tasks");
+  const [manage, setManage] = useState(false);
+  const [viewRevision, setViewRevision] = useState<number | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(true);
+  const detailRequest = useRef(0);
+  const selectedRef = useRef<string | null>(null);
+  const selectDrawing = (id: string | null) => {
+    if (saving || busy || (dirty && !window.confirm("Discard unsaved label changes?"))) return;
+    if (id !== selected) {
+      selectedRef.current = id;
+      setDetail(null); setViewRevision(null); setReason(""); setDirty(false);
+      setActionMessage(""); setMessage(""); setSelected(id);
+    }
+    setQueueOpen(!id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("candidate", id); else url.searchParams.delete("candidate");
+    window.history.replaceState(null, "", url);
+  };
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (dirty || saving) { event.preventDefault(); event.returnValue = ""; } };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, saving]);
 
   const has = useCallback(
     (permission: string) => permissions.includes(permission),
@@ -60,11 +103,11 @@ export default function StructuralLabelingWorkspace() {
   );
 
   const refreshQueue = useCallback(async () => {
-    const body = await labelingApi("/api/structural-labeling/candidates");
+    const body = await labelingApi<{permissions: string[]; candidates: Candidate[]}>("/api/structural-labeling/candidates?includeApproved=1");
     const next = (body.candidates ?? []) as Candidate[];
     setPermissions(body.permissions ?? []);
     setCandidates(next);
-    setSelected((current) => current && next.some((item) => item.id === current) ? current : null);
+    setLoading(false);
     setMultiSelected((current) => {
       const ids = new Set(next.map((item) => item.id));
       return new Set([...current].filter((id) => ids.has(id)));
@@ -72,11 +115,15 @@ export default function StructuralLabelingWorkspace() {
   }, []);
 
   const refreshDetail = useCallback(async (id: string) => {
-    setDetail(await labelingApi(`/api/structural-labeling/candidates/${id}`));
+    const seq = ++detailRequest.current;
+    const result = await labelingApi<Detail>(`/api/structural-labeling/candidates/${id}`);
+    if (seq === detailRequest.current && selectedRef.current === id) setDetail(result);
   }, []);
 
   useEffect(() => {
-    void refreshQueue().catch((error) => setMessage(error.message));
+    const id = new URLSearchParams(window.location.search).get("candidate");
+    if (id) { selectedRef.current = id; setSelected(id); setQueueOpen(false); }
+    void refreshQueue().catch((error) => { setMessage(error.message); setLoading(false); });
   }, [refreshQueue]);
 
   useEffect(() => {
@@ -99,7 +146,23 @@ export default function StructuralLabelingWorkspace() {
     (state === "labeling-in-progress" && employeeCanAnnotate) ||
     (state === "submitted-for-owner-qa" && ownerCanReview);
 
-  const latestRevision = detail?.revisions.at(-1) ?? null;
+  const activeDetail = detail?.candidate.id === selected ? detail : null;
+  const latestRevision = activeDetail?.revisions.at(-1) ?? null;
+  const historical = viewRevision !== null && viewRevision !== latestRevision?.revision_no;
+  const shownRevisions = historical ? (activeDetail?.revisions ?? []).filter((r) => r.revision_no <= viewRevision!) : activeDetail?.revisions ?? [];
+  const reviewEvent = [...(activeDetail?.audit ?? [])].reverse().find((e) => e.new_state === "revision-required" || e.new_state === "owner-rejected");
+  const needsAction = (c: Candidate) =>
+    (ownerCanReview && c.workflow_state === "submitted-for-owner-qa") ||
+    (employeeCanAnnotate && ["candidate", "suitable-for-labeling", "labeling-in-progress", "revision-required"].includes(c.workflow_state)) ||
+    (has("labeling.submit") && c.workflow_state === "labeling-in-progress");
+  const visibleCandidates = candidates.filter((c) => {
+    const matches = filter === "all" || (filter === "tasks" ? needsAction(c) : filter === "archive" ? FINAL.has(c.workflow_state) : c.workflow_state === filter);
+    return matches && [labelOf(c), c.project_group_id, c.page_id].some((v) => v?.toLowerCase().includes(query.trim().toLowerCase()));
+  });
+  function recall(rev: number | null) {
+    if (saving || busy || (dirty && !window.confirm("Discard unsaved label changes to view a revision?"))) return;
+    setDirty(false); setViewRevision(rev); setReason("");
+  }
   const savedLabelCount = latestRevision?.annotations?.length ?? 0;
 
   const canRemove = useCallback(
@@ -119,7 +182,7 @@ export default function StructuralLabelingWorkspace() {
   );
 
   async function action(name: string, actionReason?: string) {
-    if (!selected) return;
+    if (!selected || !activeDetail || historical || saving || dirty) return;
     setBusy(true);
     setActionMessage(`Running: ${name}...`);
     try {
@@ -145,7 +208,7 @@ export default function StructuralLabelingWorkspace() {
   }
 
   async function removeOne() {
-    if (!selected || !selectedCandidate || !canRemove(selectedCandidate)) return;
+    if (!selected || !selectedCandidate || !canRemove(selectedCandidate) || saving || dirty) return;
     if (!window.confirm(`Remove "${labelOf(selectedCandidate)}" from the active labeling queue? Source and audit history will be preserved.`)) return;
 
     setBusy(true);
@@ -156,8 +219,10 @@ export default function StructuralLabelingWorkspace() {
         next.delete(selected);
         return next;
       });
+      selectedRef.current = null;
       setSelected(null);
       setDetail(null);
+      setQueueOpen(true);
       setActionMessage("Drawing removed from the active labeling queue.");
       await refreshQueue();
     } catch (error) {
@@ -180,7 +245,7 @@ export default function StructuralLabelingWorkspace() {
   }
 
   async function removeMany() {
-    if (!selectedRemovable.length) return;
+    if (!selectedRemovable.length || saving || dirty) return;
     if (!window.confirm(`Remove ${selectedRemovable.length} selected drawing${selectedRemovable.length === 1 ? "" : "s"} from the active labeling queue? Submitted drawings are protected.`)) return;
 
     setBusy(true);
@@ -206,8 +271,10 @@ export default function StructuralLabelingWorkspace() {
     });
 
     if (selected && removedIds.has(selected)) {
+      selectedRef.current = null;
       setSelected(null);
       setDetail(null);
+      setQueueOpen(true);
     }
 
     setActionMessage(
@@ -228,20 +295,21 @@ export default function StructuralLabelingWorkspace() {
   return (
     <main className="labeling-page">
       <header className="labeling-header">
-        <p>Authenticated Workspace</p>
-        <h1>Structural Labeling</h1>
+        <p>Authenticated workspace</p>
+        <h1>Structural Labeling Studio</h1>
+        <p>Label drawings here, save revisions, and submit them for owner review.</p>
+        <details className="studio-help"><summary>How it works</summary><ol><li>Select a drawing and confirm suitability.</li><li>Start labeling in the built-in editor: column, beam, or wall.</li><li>Save a revision and review the overlay on the source drawing.</li><li>Submit saved labels for Owner QA.</li><li>Owner approves, requests changes, or rejects. Approval is not dataset admission or training readiness.</li></ol></details>
         {message && <p role="status" className="status-message">{message}</p>}
       </header>
 
       <section className="labeling-toolbar">
-        {has("labeling.upload") && (
-          <UploadDrawing onDone={() => void refreshQueue()} onMessage={setMessage} />
-        )}
-        <button onClick={() => void refreshQueue()}>Refresh Queue</button>
-        <span>{candidates.length} candidates</span>
+        <button type="button" onClick={() => setQueueOpen(true)}>Drawings ({candidates.length})</button>
+        <button type="button" disabled={busy || saving || dirty} onClick={() => void refreshQueue().catch(e => setMessage(e.message))}>Refresh</button>
+        {(has("labeling.upload") || ownerCanReview) && <button type="button" aria-pressed={manage} onClick={() => setManage(v => !v)}>Sources &amp; access</button>}
       </section>
-
-      {has("labeling.upload") && (
+      {manage && has("labeling.upload") && <UploadDrawing onDone={() => void refreshQueue()} onMessage={setMessage} />}
+      {manage && <StructuralLabelingPermissionAdmin />}
+      {manage && has("labeling.upload") && (
         <section className="action-row" aria-label="Candidate multi-select actions">
           <button
             type="button"
@@ -269,11 +337,19 @@ export default function StructuralLabelingWorkspace() {
         </section>
       )}
 
-      <section className="labeling-grid">
+      <section className={`labeling-grid studio-grid${queueOpen ? " queue-open" : ""}`}>
         <aside className="candidate-queue">
-          <h2>Candidate Queue</h2>
+          <h2>Drawings</h2>
+          <label>Search drawings <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Filename or project" /></label>
+          <label>Show <select value={filter} onChange={e => setFilter(e.target.value)}>
+            <option value="tasks">Needs my action ({candidates.filter(needsAction).length})</option>
+            <option value="all">All drawings ({candidates.length})</option>
+            <option value="archive">Archive ({candidates.filter(c => FINAL.has(c.workflow_state)).length})</option>
+            {Object.entries(STATUS).map(([value, label]) => <option key={value} value={value}>{label} ({candidates.filter(c => c.workflow_state === value).length})</option>)}
+          </select></label>
+          <p>{loading ? "Loading drawings…" : `${visibleCandidates.length} drawing(s)`}</p>
           <div className="candidate-list">
-            {candidates.map((candidate) => {
+            {visibleCandidates.map((candidate) => {
               const removable = canRemove(candidate);
               return (
                 <div
@@ -281,15 +357,15 @@ export default function StructuralLabelingWorkspace() {
                   key={candidate.id}
                   role="button"
                   tabIndex={0}
-                  onClick={() => setSelected(candidate.id)}
+                  onClick={() => selectDrawing(candidate.id)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
                       event.preventDefault();
-                      setSelected(candidate.id);
+                      selectDrawing(candidate.id);
                     }
                   }}
                 >
-                  {has("labeling.upload") && (
+                  {manage && has("labeling.upload") && (
                     <label onClick={(event) => event.stopPropagation()}>
                       <input
                         type="checkbox"
@@ -301,9 +377,9 @@ export default function StructuralLabelingWorkspace() {
                       {removable ? "Select" : "Locked"}
                     </label>
                   )}
-                  <strong>{labelOf(candidate)}</strong>
+                  <strong title={labelOf(candidate)}>{labelOf(candidate)}</strong>
                   <small>
-                    {candidate.workflow_state}
+                    <span className="studio-status" data-state={candidate.workflow_state}>{statusLabel(candidate.workflow_state)}</span>
                     {candidate.page_index !== null ? ` · page ${candidate.page_index + 1}` : ""}
                   </small>
                 </div>
@@ -313,16 +389,22 @@ export default function StructuralLabelingWorkspace() {
         </aside>
 
         <article className="candidate-detail">
+          {selectedCandidate && <button className="studio-back" onClick={() => setQueueOpen(true)}>← Drawings</button>}
           {!selectedCandidate && <p>Select a candidate.</p>}
           {selectedCandidate && (
             <>
               <div className="candidate-heading">
                 <h2>{labelOf(selectedCandidate)}</h2>
-                <p><strong>Status:</strong> {selectedCandidate.workflow_state}</p>
-                <p><strong>Saved labels:</strong> {savedLabelCount}</p>
+                <p><span className="studio-status" data-state={state}>{statusLabel(state)}</span> · {latestRevision ? `Revision ${latestRevision.revision_no}` : "No saved revision"} · {savedLabelCount} saved labels</p>
+                {selectedCandidate.project_group_id && <p>Project: {selectedCandidate.project_group_id}</p>}
+                {state && ["revision-required", "owner-rejected"].includes(state) && <p className="studio-notice"><strong>Owner feedback:</strong> {reviewEvent?.reason || "No recorded reason available."} {dateLabel(reviewEvent?.created_at)}</p>}
+                {state === "unsuitable-for-labeling" && <p className="studio-notice">{selectedCandidate.unsuitable_reason}</p>}
+                {(!canEdit || historical) && <p>Read-only · {historical ? `Viewing revision ${viewRevision}` : statusLabel(state)}</p>}
+                {dirty && <p className="studio-notice" role="status">Unsaved changes — save before submitting or reviewing.</p>}
+                {!activeDetail && <p role="status">Loading drawing details…</p>}
               </div>
 
-              {canRemove(selectedCandidate) && (
+              {manage && canRemove(selectedCandidate) && (
                 <button className="danger-button" disabled={busy} onClick={() => void removeOne()}>
                   Remove uploaded drawing
                 </button>
@@ -339,7 +421,7 @@ export default function StructuralLabelingWorkspace() {
                     placeholder="Unsuitable reason"
                   />
                   <button
-                    disabled={busy || !reason.trim()}
+                    disabled={busy || !reason.trim() || dirty || saving}
                     onClick={() => void action("mark-unsuitable", reason)}
                   >
                     Unsuitable for labeling
@@ -354,11 +436,15 @@ export default function StructuralLabelingWorkspace() {
                   </button>
                 )}
 
-              {detail && (
+              {activeDetail && (
                 <AnnotationEditor
-                  candidate={detail.candidate}
-                  revisions={detail.revisions}
-                  canEdit={canEdit}
+                  key={`${selectedCandidate.id}:${viewRevision ?? "current"}`}
+                  candidate={activeDetail.candidate}
+                  revisions={shownRevisions}
+                  canEdit={canEdit && !historical && !busy}
+                  canHandoff={ownerCanReview && !historical}
+                  onDirtyChange={setDirty}
+                  onSavingChange={setSaving}
                   onSaved={() => {
                     void refreshDetail(selectedCandidate.id);
                     void refreshQueue();
@@ -367,11 +453,11 @@ export default function StructuralLabelingWorkspace() {
                 />
               )}
 
-              {state === "labeling-in-progress" && has("labeling.submit") && (
+              {!historical && activeDetail && state === "labeling-in-progress" && has("labeling.submit") && (
                 <section className="action-panel">
                   <p>Save the current labels first. Only saved revision labels are transferred to Owner QA.</p>
                   <button
-                    disabled={busy || savedLabelCount === 0}
+                    disabled={busy || savedLabelCount === 0 || dirty || saving}
                     onClick={() => void action("submit-owner-qa")}
                   >
                     Submit saved labels for Owner QA
@@ -380,7 +466,7 @@ export default function StructuralLabelingWorkspace() {
                 </section>
               )}
 
-              {state === "submitted-for-owner-qa" && ownerCanReview && (
+              {!historical && activeDetail && state === "submitted-for-owner-qa" && ownerCanReview && (
                 <section className="action-panel">
                   <h3>Owner QA</h3>
                   {savedLabelCount === 0 ? (
@@ -388,7 +474,7 @@ export default function StructuralLabelingWorkspace() {
                   ) : (
                     <p>{savedLabelCount} saved label(s) are available for review.</p>
                   )}
-                  <button disabled={busy || savedLabelCount === 0} onClick={() => void action("approve")}>
+                  <button disabled={busy || savedLabelCount === 0 || dirty || saving} onClick={() => void action("approve")}>
                     Approve
                   </button>
                   <input
@@ -396,10 +482,10 @@ export default function StructuralLabelingWorkspace() {
                     onChange={(event) => setReason(event.target.value)}
                     placeholder="Reason for reject/revision"
                   />
-                  <button disabled={busy || !reason.trim()} onClick={() => void action("reject", reason)}>
+                  <button disabled={busy || !reason.trim() || dirty || saving} onClick={() => void action("reject", reason)}>
                     Reject
                   </button>
-                  <button disabled={busy || !reason.trim()} onClick={() => void action("request-revision", reason)}>
+                  <button disabled={busy || !reason.trim() || dirty || saving} onClick={() => void action("request-revision", reason)}>
                     Revision Required
                   </button>
                 </section>
@@ -407,10 +493,21 @@ export default function StructuralLabelingWorkspace() {
 
               {actionMessage && <p role="status" aria-live="polite" className="action-message">{actionMessage}</p>}
 
-              <details>
-                <summary>Audit / Revision History</summary>
-                <pre>{JSON.stringify({ revisions: detail?.revisions ?? [], audit: detail?.audit ?? [] }, null, 2)}</pre>
-              </details>
+              <section className="studio-history" aria-label="Revision history">
+                <h3>Revision history</h3>
+                <button disabled={busy || saving} onClick={() => recall(null)} aria-pressed={viewRevision === null}>Current revision</button>
+                {[...(activeDetail?.revisions ?? [])].reverse().map(r => <button key={r.revision_no} disabled={busy || saving} className="studio-revision" aria-pressed={viewRevision === r.revision_no} onClick={() => recall(r.revision_no)}>
+                  <strong>Revision {r.revision_no}{r.revision_no === latestRevision?.revision_no ? " · Latest" : ""}</strong>
+                  <small>{r.revision_kind} · {dateLabel(r.created_at)}</small>
+                  <small>{["column", "beam", "wall"].map(c => `${r.annotations.filter(a => a.class === c).length} ${c}`).join(" · ")}</small>
+                </button>)}
+                <h3>Review activity</h3>
+                {[...(activeDetail?.audit ?? [])].reverse().map((e, i) => <div className="studio-event" key={e.event_id ?? i}>
+                  <strong>{statusLabel(e.new_state)}</strong><small>{e.actor_role || "Recorded actor"} · {dateLabel(e.created_at)}</small>
+                  {e.reason && <p>{e.reason}</p>}
+                </div>)}
+                <details><summary>Technical details</summary><p>SHA-256: <code>{selectedCandidate.source_sha256}</code></p><pre>{JSON.stringify({ revisions: activeDetail?.revisions ?? [], audit: activeDetail?.audit ?? [] }, null, 2)}</pre></details>
+              </section>
             </>
           )}
         </article>
