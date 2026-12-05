@@ -51,6 +51,7 @@ export async function GET(request: NextRequest) {
       && permissionList.includes("labeling.owner_review");
     let activityError: string | null = null;
     let activity: Record<string, {
+      uploadedBy: string | null;
       startedBy: string | null;
       startedAt: string | null;
       lastSavedBy: string | null;
@@ -59,12 +60,14 @@ export async function GET(request: NextRequest) {
     }> = {};
     if (canMonitor && request.nextUrl.searchParams.get("includeActivity") === "1") {
       try {
-        const active = (candidates ?? []).filter(c => c.workflow_state === "labeling-in-progress");
-        if (active.length) {
+        const all = candidates ?? [];
+        const active = all.filter(c => !["candidate","suitable-for-labeling","unsuitable-for-labeling"].includes(c.workflow_state));
+        if (all.length) {
           const directory = await supabase.rpc("labeling_list_employee_permissions");
           if (directory.error) throw new Error(directory.error.message);
           const names = new Map<string, string>((directory.data ?? []).map((e: {user_id: string; email: string | null}) => [e.user_id, e.email || e.user_id]));
           const name = (id: string | null | undefined) => id ? names.get(id) ?? `Employee ID: ${id}` : null;
+          for (const c of all) activity[c.id] = { uploadedBy: name(c.created_by), startedBy: null, startedAt: null, lastSavedBy: null, lastSavedAt: null, revisionNo: null };
           // Bound concurrent lookups. Fetch only event and revision metadata; never annotation payloads.
           for (let i = 0; i < active.length; i += 8) {
             const batch = await Promise.all(active.slice(i, i + 8).map(async c => {
@@ -76,13 +79,14 @@ export async function GET(request: NextRequest) {
                   .order("created_at", {ascending: false}).limit(1).maybeSingle(),
                 supabase.from("structural_labeling_annotation_revisions")
                   .select("created_by,created_at,revision_no").eq("candidate_id", c.id)
-                  .eq("revision_kind", "employee-draft")
+                  .in("revision_kind", ["employee-draft", "employee-submission"])
                   .order("revision_no", {ascending: false}).limit(1).maybeSingle(),
               ]);
               if (start.error || draft.error) throw new Error("Activity metadata could not be loaded");
               // A previous cycle's saved draft must not be presented as a current-cycle save.
               const recent = draft.data && (!start.data || Date.parse(draft.data.created_at) >= Date.parse(start.data.created_at)) ? draft.data : null;
               return [c.id, {
+                uploadedBy: name(c.created_by),
                 startedBy: name(start.data?.actor_id),
                 startedAt: start.data?.created_at ?? null,
                 lastSavedBy: name(recent?.created_by),
