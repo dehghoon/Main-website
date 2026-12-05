@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import UploadDrawing from "./UploadDrawing";
 import AnnotationEditor from "./AnnotationEditor";
+import Gpt7HandoffRecovery from "./Gpt7HandoffRecovery";
 import StructuralLabelingPermissionAdmin from "./regionkit/StructuralLabelingPermissionAdmin";
 import { labelingApi } from "./client";
 import type { Annotation, TransformMetadata } from "../../lib/structural-labeling/contract";
@@ -501,7 +502,6 @@ export default function StructuralLabelingWorkspace() {
                   candidate={activeDetail.candidate}
                   revisions={shownRevisions}
                   canEdit={canEdit && !historical && !busy}
-                  canHandoff={ownerCanReview && !historical}
                   onDirtyChange={setDirty}
                   onSavingChange={setSaving}
                   onSaved={() => {
@@ -550,7 +550,8 @@ export default function StructuralLabelingWorkspace() {
                 </section>
               )}
 
-              {ownerMonitor && state === "owner-approved" && <section className="action-panel"><h3>Reopen approved drawing</h3><p>{handedOff(selectedCandidate) ? "This drawing has been sent to GPT-7. Withdrawal must be acknowledged by GPT-7 before returning it for revision." : "Reopening requires a coordinated cancellation of any queued or in-flight GPT-7 handoff."} The existing approval and revision history will be preserved.</p><p>Reopen is not yet enabled; no dataset or approval status is changed here.</p></section>}
+              {!historical && ownerMonitor && state === "owner-approved" && !handedOff(selectedCandidate) && <Gpt7HandoffRecovery key={selectedCandidate.id} candidateId={selectedCandidate.id} onComplete={() => { void refreshQueue().catch(e => setMessage(e.message)); void refreshDetail(selectedCandidate.id).catch(e => setMessage(e.message)); }} />}
+              {ownerMonitor && state === "owner-approved" && <section className="action-panel"><h3>Recall &amp; Request Revision</h3><p>{handedOff(selectedCandidate) ? "This drawing has been sent to GPT-7. Withdrawal must be acknowledged by GPT-7 before returning it for revision." : "Reopening requires a coordinated cancellation of any queued or in-flight GPT-7 handoff."} The existing approval and revision history will be preserved.</p><p>Reopen is not yet enabled; no dataset or approval status is changed here.</p></section>}
               {actionMessage && <p role="status" aria-live="polite" className="action-message">{actionMessage}</p>}
 
               <section className="studio-history" aria-label="Revision history">
@@ -566,7 +567,7 @@ export default function StructuralLabelingWorkspace() {
                   <strong>{statusLabel(e.new_state)}</strong><small>{e.actor_role || "Recorded actor"} · {dateLabel(e.created_at)}</small>
                   {e.reason && <p>{e.reason}</p>}
                 </div>)}
-                {ownerMonitor && <details><summary>Technical reference</summary><p>Source fingerprint: <code>{selectedCandidate.source_sha256}</code></p>{selectedCandidate.gpt7_export_path && <p>GPT-7 export path: <code>{selectedCandidate.gpt7_export_path}</code></p>}</details>}
+                
               </section>
             </>
           )}
