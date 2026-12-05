@@ -13,7 +13,7 @@ function validPath(v: unknown): v is string {
   return typeof v === "string" && v.length < 1024 && v.split("/").every(s => s !== "" && s !== "." && s !== ".." && !/[\\?#]/.test(s));
 }
 function pathUrl(path: string) { return path.split("/").map(encodeURIComponent).join("/"); }
-function basename(path: string) { return path.split("/").at(-1); }
+function parentPath(path: string) { return path.split("/").slice(0,-1).join("/"); }
 
 export async function GET(request: NextRequest) {
   const checks: Check[] = [];
@@ -59,10 +59,10 @@ export async function GET(request: NextRequest) {
       add("GitHub authentication", identity.status === 200 ? "pass" : identity.status === 401 ? "fail" : "unknown", identity.status === 200 ? "GitHub accepted the credential." : "GitHub identity request returned HTTP " + identity.status + ".");
       const repository = await gh("repos/" + targetRepo);
       const ref = await gh("repos/" + targetRepo + "/branches/" + encodeURIComponent(branch));
-      add("Repository access", repository.status === 200 && ref.status === 200 ? "pass" : "fail", repository.status === 200 && ref.status === 200 ? "Current GPT-7 repository and configured branch are readable. Write access is not tested." : "Repository or branch is not readable (HTTP " + repository.status + "/" + ref.status + ").");
+      add("Repository access", repository.status === 200 && repository.data?.private === true && ref.status === 200 ? "pass" : "fail", repository.status === 200 && ref.status === 200 ? "Current private GPT-7 repository and configured branch are readable. Write access is not tested." : "Repository is not verified private or branch is not readable (HTTP " + repository.status + "/" + ref.status + ").");
       if (repository.status === 200 && ref.status === 200) {
         const contract = await gh("repos/" + targetRepo + "/contents/contracts/manual-labeling-intake-v0.2.md?ref=" + encodeURIComponent(branch));
-        const contractText = contract.data?.encoding === "base64" ? Buffer.from(contract.data.content,"base64").toString("utf8") : "";
+        const contractText = contract.data?.encoding === "base64" && typeof contract.data.content === "string" ? Buffer.from(contract.data.content,"base64").toString("utf8") : "";
         add("Handoff contract", contractText.includes("manual-labeling-intake-v0.2") && ["column","beam","wall"].every(c => contractText.includes(c)) ? "pass" : "unknown", "Checks availability of active v0.2 intake contract and class names; not a full contract validation.");
         if (!q.error) {
           // Limit concurrent remote requests and cap the sample; older pages are not silently marked verified.
@@ -77,10 +77,10 @@ export async function GET(request: NextRequest) {
                 const manifest = await readJson(targetRepo,c.gpt7_export_path+"/manifest.json",branch);
                 if (!manifest) return result("warning","Manifest not found at recorded path in current repository. Legacy receipt or relocated bundle; do not assume withdrawal.");
                 if (manifest.candidate_id !== c.id || manifest.source_sha256 !== c.source_sha256 || manifest.page_index !== (c.page_index ?? 0)) return result("fail","Manifest identity, source hash or page does not match.");
-                const files = [manifest.annotations_file,manifest.original_source_file,manifest.yolo_image_file];
-                if (!files.every(validPath) || files.some(p => !p.startsWith(c.gpt7_export_path+"/"))) return result("warning","Bundle paths need review.");
-                const directory = await gh("repos/"+targetRepo+"/contents/"+pathUrl(c.gpt7_export_path)+"?ref="+encodeURIComponent(branch));
-                if (!Array.isArray(directory.data) || !files.every(p => directory.data.some((f:{name:string;type:string;path:string}) => f.type==="file" && f.path===p && f.name===basename(p)))) return result("warning","One or more referenced bundle files are not verified.");
+                const files: unknown[] = [manifest.annotations_file,manifest.original_source_file,manifest.yolo_image_file];
+                if (!files.every(validPath) || files.some(p => !p.startsWith((c.gpt7_export_path ?? "")+"/"))) return result("warning","Bundle paths need review.");
+                const directories = await Promise.all([...new Set(files.map(parentPath))].map(p => gh("repos/"+targetRepo+"/contents/"+pathUrl(p)+"?ref="+encodeURIComponent(branch))));
+                if (!files.every(p => directories.some(d => Array.isArray(d.data) && d.data.some((f:{type:string;path:string}) => f.type==="file" && f.path===p)))) return result("warning","One or more referenced bundle files are not verified.");
                 const [annotation, latest] = await Promise.all([readJson(targetRepo,manifest.annotations_file,branch),supabase.from("structural_labeling_annotation_revisions").select("annotations,revision_no").eq("candidate_id",c.id).order("revision_no",{ascending:false}).limit(1).maybeSingle()]);
                 if (latest.error || !latest.data || !Array.isArray(annotation?.annotations)) return result("unknown","Could not read annotation revision.");
                 if (!isDeepStrictEqual(annotation.annotations,latest.data.annotations)) return result("warning","Stored and exported annotation arrays differ; review before training.");
