@@ -78,7 +78,7 @@ async function candidateRenderContext(
 ) {
   const { data: candidate, error: candidateError } = await supabase
     .from("structural_labeling_candidates")
-    .select("id,source_id,page_index,original_filename,workflow_state")
+    .select("id,source_id,page_index,original_filename,workflow_state,gpt7_exported_at,deleted_at")
     .eq("id", candidateId)
     .single();
   if (candidateError || !candidate) {
@@ -116,6 +116,12 @@ async function candidateRenderContext(
   };
 }
 
+function exportAvailable() {
+  const owner = process.env.GPT7_GITHUB_OWNER?.trim() || "Linko-teq";
+  const token = (owner.toLowerCase() === "linko-teq" ? process.env.LINKOTEQ_ORG_GITHUB_TOKEN?.trim() : undefined) || process.env.GPT7_GITHUB_TOKEN?.trim();
+  return process.env.VERCEL_ENV === "production" && Boolean(token);
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { supabase, user } = await requireAuthenticatedUser(
@@ -123,15 +129,17 @@ export async function GET(request: NextRequest) {
     );
     await requireOwnerReviewPermission(supabase, user.id);
 
-    const { data, error } = await supabase
+    const candidateId = request.nextUrl.searchParams.get("candidateId");
+    let query = supabase
       .from("structural_labeling_candidates")
       .select("id,original_filename,page_index,workflow_state")
       .eq("workflow_state", "owner-approved")
-      .is("gpt7_exported_at", null)
-      .limit(50);
+      .is("gpt7_exported_at", null).is("deleted_at", null);
+    if (candidateId) query = query.eq("id", candidateId);
+    const {data,error} = await query.limit(50);
 
     if (error) throw new Error(error.message);
-    return NextResponse.json({ candidates: data ?? [] });
+    return NextResponse.json({ candidates: data ?? [], exportAvailable: exportAvailable() });
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "gpt7_retry_candidates_failed";
@@ -148,6 +156,7 @@ export async function POST(request: NextRequest) {
     );
     await requireOwnerReviewPermission(supabase, user.id);
 
+    if (!exportAvailable()) return NextResponse.json({error:"GPT-7 export is unavailable outside configured production."},{status:409});
     const body = (await request.json()) as InitPayload | CompletePayload;
     const candidateId = String(body.candidateId ?? "").trim();
     if (!candidateId) {
@@ -155,10 +164,11 @@ export async function POST(request: NextRequest) {
     }
 
     const context = await candidateRenderContext(supabase, candidateId);
-    if (context.candidate.workflow_state !== "owner-approved") {
+    if (context.candidate.workflow_state !== "owner-approved" || context.candidate.deleted_at) {
       throw new Error("owner_approval_required");
     }
 
+    if (context.candidate.gpt7_exported_at) return NextResponse.json({error:"A completed export receipt already exists."},{status:409});
     if (context.source.mime_type !== "application/pdf") {
       const handoff = await prepareGpt7Handoff(supabase, candidateId);
       return NextResponse.json({
