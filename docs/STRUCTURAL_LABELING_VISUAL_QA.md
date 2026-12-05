@@ -118,3 +118,17 @@ The Structural Labeling CI workflow runs these checks for relevant changes on `m
 - `YOLO training = NOT RUN`
 
 No engineering calculation logic is introduced or modified by this workflow.
+
+
+## Approved drawing correction / GPT-7 withdrawal — proposed integration, not enabled
+
+The owner must be able to request revision of an approved candidate without destroying any prior annotation or decision. The website must distinguish approval from a verified GitHub handoff receipt and from GPT-7 dataset admission/training. The live database currently has legacy receipts referencing the previous repository owner, so a missing file on the new default branch is not proof of withdrawal.
+
+Required implementation across website and GPT-7 before enabling the operation:
+1. Owner-authenticated request with mandatory reason, candidate ID, immutable approved revision ID, source hash and complete handoff receipt. Record append-only withdrawal request and block new handoff/retry and consumption for that revision; serialize against in-flight exports.
+2. GPT-7 must independently check all inbox paths (including legacy repository/commit), admission records, splits, dataset manifests, exports and training runs. Quarantine the exact revision, preserve source and history, and reject stale or repeated requests. Never silently delete datasets or checkpoints.
+3. GPT-7 must return a durable authenticated acknowledgement tied to candidate ID, revision ID, source hash and prior export commit, with affected releases and training lineage. Already trained models need a separate remediation decision; withdrawal cannot untrain them.
+4. Only after verified acknowledgement (or confirmed no handoff, including no queued or in-flight export), atomically transition owner-approved to revision-required with mandatory reason and audit trail; retire old receipt/queue without erasing history. A new approval must create a new revision-specific handoff, not reuse an old immutable package or candidate-only export path.
+5. Test repeated calls, unauthorized actors, concurrent retry/export, missing legacy artifact, stale acknowledgement, and reapproval with a new revision. No training gate may accept a withdrawn revision.
+
+Current preview includes only the accurate sent-to-GPT-7 receipt filter and a clearly disabled reopen notice. No withdrawal, reclassification, training, or destructive data operation is performed. A schema/contract change and GPT-7 consumer integration are still required before the action can be enabled.
