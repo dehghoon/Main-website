@@ -262,3 +262,11 @@
  .structural-labeling-shell .studio-back {display:inline-block}
  .structural-labeling-shell .studio-grid .candidate-detail .candidate-heading {position:static}
 }
+
+.structural-labeling-shell .studio-owner-overview {margin-block:16px;padding:14px;border:1px solid #cbd5e1;border-radius:12px}
+.structural-labeling-shell .studio-owner-overview h2 {margin:0 0 10px;font-size:1.1rem}
+.structural-labeling-shell .studio-owner-counts {display:flex;flex-wrap:wrap;gap:8px}
+.structural-labeling-shell .studio-owner-counts button {display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:1px solid #94a3b8;border-radius:8px}
+.structural-labeling-shell .studio-owner-counts strong {font-size:1.2rem;font-variant-numeric:tabular-nums}
+.structural-labeling-shell .studio-work-attribution {margin-top:6px;padding-top:6px;border-top:1px solid #cbd5e1;overflow-wrap:anywhere}
+.structural-labeling-shell .studio-work-attribution p {margin-block:4px}
