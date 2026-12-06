@@ -164,11 +164,11 @@ def stroke_darkness(color):
     return 1-sum(color)/len(color)
 
 
-def vector_geometry(page, origin, area):
+def vector_geometry(page, origin, area, *, dashed=False):
     lines = []
     shapes = []
     for item in [*page.lines, *page.rects, *page.curves]:
-        if item.get("dash") and item["dash"][0]:
+        if bool(item.get("dash") and item["dash"][0]) != dashed:
             continue
         darkness = stroke_darkness(item.get("stroking_color"))
         # Straight pieces only. Bezier control points are excluded.
@@ -699,12 +699,21 @@ def detect_vector(result, page, origin):
             specialized.append(Callout("column" if footing_plan else "beam", value, box))
             continue
         label = "beam" if size_key(value) in beam_sizes else classify(value)
+        if footing_plan and re.fullmatch(r"(?:C|P)[- ]?\d+", value.strip(), re.I):
+            if any(re.search(r"\b" + re.escape(value.strip()) + r"\b", entry, re.I)
+                   and re.search(r"\b(?:COLUMN|POST)\b", entry, re.I)
+                   for entry, _ in groups):
+                label = "column"
         if label:
             callouts.append(Callout(label, value, box))
     result.callouts = [c.text for c in [*callouts, *specialized]]
     lines, shapes = vector_geometry(page, origin, area)
     pairs = [*(shape for shape in shapes if shape[2] == "outline"),
              *bounded_centers(lines), *pair_edges(lines, width, height)]
+    dashed_pairs = []
+    if footing_plan and any(c.label == "beam" for c in callouts):
+        dashed_lines, _ = vector_geometry(page, origin, area, dashed=True)
+        dashed_pairs = list(pair_edges(dashed_lines, width, height))
     proposals = []
     if footing_plan:
         proposals.extend(footing_columns(specialized, plan_groups, lines, shapes))
@@ -714,6 +723,11 @@ def detect_vector(result, page, origin):
     missing = []
     for callout in callouts:
         matches = list(evidence_boxes([callout], lines, pairs))
+        if not matches and callout.label == "beam" and dashed_pairs:
+            matches = [item for item in evidence_boxes([callout], lines, dashed_pairs)
+                       if item.box.distance(callout.box.center) <= 18]
+            for item in matches:
+                item.evidence += " / paired dashed edges beside beam callout"
         if matches:
             proposals.extend(matches)
         else:
