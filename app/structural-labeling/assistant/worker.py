@@ -142,7 +142,15 @@ def cloud_vision_proposals(client: httpx.Client, page) -> list[Proposal]:
         if payload.get("success") is False:
             raise RuntimeError(f"Cloudflare vision request failed: {str(payload.get('errors', 'unknown error'))[:240]}")
         result = payload.get("result") or payload.get("data") or {}
-        objects = result.get("objects", []) if isinstance(result, dict) else []
+        objects = result if isinstance(result, list) else result.get("objects", []) if isinstance(result, dict) else []
+        LOG.info(
+            "Cloudflare detection label=%s result_type=%s result_keys=%s objects=%d",
+            label,
+            type(result).__name__,
+            sorted(result.keys()) if isinstance(result, dict) else [],
+            len(objects) if isinstance(objects, list) else -1,
+        )
+        accepted = 0
         for item in objects[:150]:
             if not isinstance(item, dict):
                 continue
@@ -170,6 +178,8 @@ def cloud_vision_proposals(client: httpx.Client, page) -> list[Proposal]:
                 evidence=f"Cloudflare Moondream visual detection: {target}",
                 member=label.title(),
             ))
+            accepted += 1
+        LOG.info("Cloudflare detections accepted label=%s count=%d", label, accepted)
     return proposals
 
 
