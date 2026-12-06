@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthenticatedUser } from "../../../../lib/structural-labeling/server";
+import { enqueueAutomaticLabeling } from "../../../../lib/structural-labeling/auto-queue";
 import { deriveSourcePages } from "../../../../lib/structural-labeling/source-geometry";
 import {
   STRUCTURAL_LABELING_ALLOWED_MIME_TYPES,
@@ -93,6 +94,12 @@ export async function POST(request: NextRequest) {
 
     if (error) throw new Error(error.message);
 
+    const autoLabeling = await enqueueAutomaticLabeling(
+      supabase,
+      value.type,
+      (data ?? []) as string[],
+    );
+
     return NextResponse.json({
       sha256,
       storagePath,
@@ -104,6 +111,10 @@ export async function POST(request: NextRequest) {
       datasetAdmission: false,
       trainingReady: false,
       uploadTransport: "standard-api",
+      autoLabeling: value.type === "application/pdf"
+        ? autoLabeling.available ? (autoLabeling.queued ? "queued" : "no-new-jobs") : "unavailable"
+        : "not-supported",
+      autoLabelJobsQueued: autoLabeling.queued,
     });
   } catch (error) {
     const message =
