@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
       .eq("source_sha256", sourceSha256)
       .eq("page_index", pageIndex)
       .is("deleted_at", null)
-      .in("workflow_state", ["candidate", "suitable-for-labeling"])
+      .in("workflow_state", ["candidate", "suitable-for-labeling", "labeling-in-progress"])
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
