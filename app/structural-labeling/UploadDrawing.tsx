@@ -12,6 +12,8 @@ import { labelingApi } from "./client";
 type UploadResult = {
   pageCount: number;
   transformStates: string[];
+  autoLabeling?: "queued" | "no-new-jobs" | "unavailable" | "not-supported";
+  autoLabelJobsQueued?: number;
 };
 
 type DirectInitResult = {
@@ -94,9 +96,11 @@ async function uploadSmallDrawing(file: File): Promise<UploadResult> {
 export default function UploadDrawing({
   onDone,
   onMessage,
+  canImportAssistantOutput = false,
 }: {
   onDone: () => void;
   onMessage: (value: string) => void;
+  canImportAssistantOutput?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
@@ -138,6 +142,8 @@ export default function UploadDrawing({
     let pages = 0;
     let blockedPages = 0;
     let directUploads = 0;
+    let autoJobsQueued = 0;
+    let autoUnavailable = false;
 
     try {
       for (const file of files) {
@@ -157,6 +163,8 @@ export default function UploadDrawing({
 
         uploaded += 1;
         pages += result.pageCount;
+        autoJobsQueued += result.autoLabelJobsQueued ?? 0;
+        autoUnavailable ||= result.autoLabeling === "unavailable";
         blockedPages += result.transformStates.filter(
           (state) => state !== "validated",
         ).length;
@@ -168,15 +176,45 @@ export default function UploadDrawing({
           ? ` ${directUploads} large drawing(s) used secure direct storage upload.`
           : "";
 
-      onMessage(
-        blockedPages > 0
-          ? `${uploaded} drawing(s) uploaded and ${pages} candidate page(s) created. ${blockedPages} page(s) require validated PDF-point mapping before labeling/export.${transportNote}`
-          : `${uploaded} drawing(s) uploaded and ${pages} candidate page(s) created with validated geometry.${transportNote}`,
-      );
+      let completionMessage = blockedPages > 0
+        ? `${uploaded} drawing(s) uploaded and ${pages} candidate page(s) created. ${blockedPages} page(s) require validated PDF-point mapping before labeling/export.${transportNote}`
+        : `${uploaded} drawing(s) uploaded and ${pages} candidate page(s) created with validated geometry.${transportNote}`;
+      if (autoJobsQueued > 0) {
+        completionMessage += ` The automatic assistant is processing ${autoJobsQueued} PDF page(s); completed drafts will appear in In Progress for human review.`;
+      } else if (autoUnavailable) {
+        completionMessage += " Automatic labeling could not be queued; the candidates are preserved and can still be labeled manually.";
+      }
+      onMessage(completionMessage);
       setFiles([]);
       onDone();
     } catch (error) {
       onMessage(error instanceof Error ? error.message : "Upload failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importAssistantOutput(file: File) {
+    if (busy) return;
+    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      onMessage("Assistant output JSON must be smaller than 5 MB.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const output = JSON.parse(await file.text());
+      const result = await labelingApi<{ proposalCount: number }>(
+        "/api/structural-labeling/assistant/import-output",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(output),
+        },
+      );
+      onMessage(`Imported ${result.proposalCount} assistant proposal(s). The drawing is now in In Progress; review every proposal and save an employee revision before Owner QA.`);
+      onDone();
+    } catch (error) {
+      onMessage(error instanceof Error ? error.message : "Could not import assistant output.");
     } finally {
       setBusy(false);
     }
@@ -193,6 +231,8 @@ export default function UploadDrawing({
         background: "#fff",
       }}
     >
+      <h2>Upload and automatic first-pass labeling</h2>
+      <p>PDF pages are queued for automatic suggestions when the private assistant worker is active. Pages with proposals appear in In Progress for human review. For an existing desktop run, import its output JSON here.</p>
       <div
         style={{
           display: "flex",
@@ -231,6 +271,29 @@ export default function UploadDrawing({
         >
           {busy ? "Uploading..." : `Upload selected (${files.length})`}
         </button>
+
+        {canImportAssistantOutput && <label
+          style={{
+            border: "1px solid #222",
+            borderRadius: 8,
+            padding: "10px 14px",
+            cursor: busy ? "not-allowed" : "pointer",
+            opacity: busy ? 0.6 : 1,
+          }}
+        >
+          Import existing assistant output
+          <input
+            hidden
+            disabled={busy}
+            type="file"
+            accept=".json,application/json"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) void importAssistantOutput(file);
+            }}
+          />
+        </label>}
 
         {files.length > 0 && (
           <button type="button" disabled={busy} onClick={() => setFiles([])}>

@@ -201,7 +201,9 @@ export default function StructuralLabelingWorkspace() {
     if (rev === viewRevision || saving || busy || (dirty && !window.confirm("Discard unsaved label changes to view a revision?"))) return;
     setDirty(false); setViewRevision(rev); setReason("");
   }
-  const savedLabelCount = latestRevision?.annotations?.length ?? 0;
+  const savedLabelCount = latestRevision?.revision_kind === "automatic-suggestion"
+    ? 0
+    : latestRevision?.annotations?.length ?? 0;
 
   const canRemove = useCallback(
     (candidate: Candidate) =>
@@ -336,14 +338,14 @@ export default function StructuralLabelingWorkspace() {
         <p>Authenticated workspace</p>
         <h1>Structural Labeling Studio</h1>
         <p>Label drawings here, save revisions, and submit them for owner review.</p>
-        <details className="studio-help"><summary>How it works</summary><ol><li>Select a drawing and confirm suitability.</li><li>Start labeling in the built-in editor: column, beam, or wall.</li><li>Save a revision and review the overlay on the source drawing.</li><li>Submit saved labels for Owner QA.</li><li>Owner approves, requests changes, or rejects. Approval is not dataset admission or training readiness.</li></ol></details>
+        <details className="studio-help"><summary>How it works</summary><ol><li>Uploaded PDFs may receive automatic first-pass suggestions and open in In Progress. Review every proposed box.</li><li>For drawings without suggestions, confirm suitability and start labeling in the built-in editor: column, beam, or wall.</li><li>Save an employee revision and review its overlay on the source drawing.</li><li>Submit the saved revision for Owner QA.</li><li>Owner approves, requests changes, or rejects. Approval is not dataset admission or training readiness.</li></ol></details>
         {message && <p role="status" className="status-message">{message}</p>}
       </header>
 
       <section className="labeling-toolbar">
         <button type="button" onClick={() => setQueueOpen(true)}>Drawings ({candidates.length})</button>
         <button type="button" disabled={busy || saving || dirty} onClick={() => void Promise.all([refreshQueue(), ...(selected ? [refreshDetail(selected)] : [])]).catch(e => setMessage(e.message))}>Refresh</button>
-        {(has("labeling.upload") || ownerCanReview) && <button type="button" aria-pressed={manage} onClick={() => setManage(v => !v)}>Sources &amp; access</button>}
+        {(has("labeling.upload") || ownerCanReview) && <button type="button" aria-pressed={manage} onClick={() => setManage(v => !v)}>{has("labeling.upload") ? manage ? "Close upload & access" : "Upload & auto-label" : "Sources & access"}</button>}
       </section>
       {ownerMonitor && <section className="studio-owner-overview" aria-label="Owner work overview">
         <h2>Team work overview</h2>
@@ -357,7 +359,7 @@ export default function StructuralLabelingWorkspace() {
         <p>Open any in-progress drawing to inspect saved labels before submission. Uploaded by and Labeling by identify different roles. GPT-7 handoff does not confirm admission or training.</p>
         {activityError && <p role="status">{activityError}</p>}
       </section>}
-      {manage && has("labeling.upload") && <UploadDrawing onDone={() => void refreshQueue().catch(e => setMessage(e.message))} onMessage={setMessage} />}
+      {manage && has("labeling.upload") && <UploadDrawing canImportAssistantOutput={employeeCanAnnotate} onDone={() => void refreshQueue().catch(e => setMessage(e.message))} onMessage={setMessage} />}
       {manage && <StructuralLabelingPermissionAdmin />}
       {manage && has("labeling.upload") && (
         <section className="action-row" aria-label="Candidate multi-select actions">
@@ -495,6 +497,15 @@ export default function StructuralLabelingWorkspace() {
                     Start / Resume Labeling
                   </button>
                 )}
+
+              {activeDetail && (
+                latestRevision?.revision_kind === "automatic-suggestion" && !historical ? (
+                  <div className="studio-assistant-draft" role="status">
+                    <strong>Automatic first-pass suggestions</strong>
+                    <p>These boxes are proposals for review, not approved labels. Check every box, add or remove items as needed, then save an employee revision before submitting for Owner QA.</p>
+                  </div>
+                ) : null
+              )}
 
               {activeDetail && (
                 <AnnotationEditor

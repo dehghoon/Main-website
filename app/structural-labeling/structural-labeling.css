@@ -252,6 +252,8 @@
 .structural-labeling-shell .studio-revision[aria-pressed=true] {outline:2px solid #2563eb}
 .structural-labeling-shell .studio-notice {padding:10px;border-inline-start:4px solid #d97706;background:#fff7ed;color:#9a3412}
 .structural-labeling-shell .studio-help {margin-block:8px}
+.structural-labeling-shell .studio-assistant-draft {margin:12px 0;padding:12px 14px;border:1px solid #d97706;border-left:4px solid #d97706;border-radius:8px;background:#fffbeb;color:#713f12}
+.structural-labeling-shell .studio-assistant-draft p {margin:6px 0 0}
 .structural-labeling-shell .studio-back {display:none}
 .structural-labeling-shell .labeling-technical-tools {max-width:1400px;margin:0 auto 32px;padding:12px 20px}
 .structural-labeling-shell .studio-grid .candidate-detail .candidate-heading {position:sticky;top:0;z-index:10;background:var(--background,#fff);padding:8px 0}

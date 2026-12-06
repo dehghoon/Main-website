@@ -1,0 +1,46 @@
+name: Structural Labeling Automatic Assistant
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Upload routes dispatch immediately; this hourly run recovers missed wakeups.
+    - cron: "0 * * * *"
+
+concurrency:
+  group: structural-labeling-auto-assistant
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SUPABASE_URL: https://xssiwlwlsyxrwdbninqe.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - name: Check required secret
+        shell: bash
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "SUPABASE_SERVICE_ROLE_KEY is not configured in repository Actions secrets."
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: app/structural-labeling/assistant/requirements.txt
+
+      - name: Install assistant dependencies
+        run: python -m pip install -r app/structural-labeling/assistant/requirements.txt
+
+      - name: Process queued PDF pages
+        run: python app/structural-labeling/assistant/worker.py --drain --max-jobs 40
