@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import argparse
+from io import BytesIO
 import logging
 import os
 from pathlib import Path
@@ -12,12 +14,16 @@ import time
 from urllib.parse import quote
 
 import httpx
+from PIL import Image
 
 from linkoteq.analyze import analyze
+from linkoteq.geometry import Box, Proposal, suppress_duplicates
 
 
 LOG = logging.getLogger("structural-labeling-assistant")
-VERSION = "linkoteq-auto-assistant-v1"
+VERSION = "linkoteq-auto-assistant-v2-moondream-optional"
+VISION_VERSION = "moondream3.1-cloudflare-v1"
+VISION_MODEL = "@cf/moondream/moondream3.1-9B-A2B"
 BUCKET = "structural-labeling-sources"
 MAX_PDF_BYTES = 50 * 1024 * 1024
 MAX_ANNOTATIONS = 1500
@@ -105,6 +111,68 @@ def convert_proposals(page, transform: dict) -> list[dict]:
     return annotations
 
 
+def cloud_vision_proposals(client: httpx.Client, page) -> list[Proposal]:
+    """Use Cloudflare's free Workers AI allocation for a visual detection pass."""
+    account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    api_token = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
+    if not account_id and not api_token:
+        return []
+    if not account_id or not api_token:
+        raise RuntimeError("Both CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required for visual detection")
+
+    image = page.image.copy()
+    image.thumbnail((1800, 1800), Image.Resampling.LANCZOS)
+    buffer = BytesIO()
+    image.save(buffer, format="JPEG", quality=78, optimize=True)
+    image_data = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{VISION_MODEL}"
+    headers = {"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"}
+    categories = {
+        "column": "structural column or column symbol on a building structural floor plan",
+        "beam": "structural beam or girder on a building framing plan",
+        "wall": "structural wall or shear wall on a building plan",
+    }
+    proposals: list[Proposal] = []
+    for label, target in categories.items():
+        response = client.post(endpoint, headers=headers, json={
+            "task": "detect", "image": image_data, "target": target, "max_objects": 150,
+        })
+        response.raise_for_status()
+        payload = response.json()
+        if payload.get("success") is False:
+            raise RuntimeError(f"Cloudflare vision request failed: {str(payload.get('errors', 'unknown error'))[:240]}")
+        result = payload.get("result") or payload.get("data") or {}
+        objects = result.get("objects", []) if isinstance(result, dict) else []
+        for item in objects[:150]:
+            if not isinstance(item, dict):
+                continue
+            box = item.get("box") if isinstance(item.get("box"), dict) else item
+            # Moondream returns normalized coordinates; Cloudflare's API schema
+            # may expose the same corners under either x_min or xmin.
+            try:
+                x0 = float(box.get("x_min", box.get("xmin")))
+                y0 = float(box.get("y_min", box.get("ymin")))
+                x1 = float(box.get("x_max", box.get("xmax")))
+                y1 = float(box.get("y_max", box.get("ymax")))
+                score = float(item.get("score", 0.5))
+            except (TypeError, ValueError):
+                continue
+            if max(abs(x0), abs(y0), abs(x1), abs(y1)) > 1.0001:
+                continue
+            x0, x1 = sorted((x0 * page.width, x1 * page.width))
+            y0, y1 = sorted((y0 * page.height, y1 * page.height))
+            if x0 < 0 or y0 < 0 or x1 > page.width or y1 > page.height or x1 - x0 < 0.5 or y1 - y0 < 0.5:
+                continue
+            proposals.append(Proposal(
+                label=label,
+                box=Box.corners_box(x0, y0, x1, y1),
+                score=max(0.0, min(score, 0.75)),
+                evidence=f"Cloudflare Moondream visual detection: {target}",
+                member=label.title(),
+            ))
+    return proposals
+
+
 def process_job(client: httpx.Client, job: dict) -> None:
     job_id = job["id"]
     candidate_id = job["candidate_id"]
@@ -121,11 +189,14 @@ def process_job(client: httpx.Client, job: dict) -> None:
             result = next(analyze(source, pages=[page_index + 1]), None)
             if result is None or result.sha256 != job["source_sha256"]:
                 raise ValueError("assistant_page_analysis_failed")
+            visual = cloud_vision_proposals(client, result)
+            if visual:
+                result.proposals = suppress_duplicates([*result.proposals, *visual])
             annotations = convert_proposals(result, transform)
         rpc(client, "labeling_finish_auto_label_job", {
             "p_job_id": job_id,
             "p_annotations": annotations,
-            "p_worker_version": VERSION,
+            "p_worker_version": f"{VERSION}+{VISION_VERSION if visual else 'heuristics-only'}",
             "p_error": None,
         })
         LOG.info("Processed candidate %s page %d (%d proposals)", candidate_id, page_index + 1, len(annotations))

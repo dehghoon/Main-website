@@ -258,12 +258,31 @@ export default function StructuralLabelingWorkspace() {
         `/api/structural-labeling/candidates/${selected}/assistant`,
         { method: "POST" },
       );
-      setActionMessage(result.status === "pending"
-        ? result.autoLabelWorkerTriggered
-          ? "Automatic first pass queued. The worker was started; suggestions will appear in In Progress for review."
-          : "Automatic first pass queued. The worker will pick it up shortly; suggestions will appear in In Progress for review."
-        : `Automatic first pass is ${result.status.replaceAll("_", " ")}.`);
-      await Promise.all([refreshQueue(), refreshDetail(selected)]);
+      if (result.status === "pending" || result.status === "processing") {
+        setActionMessage(result.autoLabelWorkerTriggered
+          ? "Automatic first pass is running. Waiting for the worker’s result…"
+          : "Automatic first pass is queued. Waiting for the worker’s result…");
+        const terminal = new Set(["completed", "no_proposals", "failed", "superseded"]);
+        let finalStatus = result.status;
+        for (let attempt = 0; attempt < 36 && !terminal.has(finalStatus); attempt += 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 5000));
+          const status = await labelingApi<{ status?: string }>(
+            `/api/structural-labeling/candidates/${selected}/assistant`,
+          );
+          finalStatus = status.status ?? "pending";
+        }
+        await Promise.all([refreshQueue(), refreshDetail(selected)]);
+        setActionMessage(finalStatus === "completed"
+          ? "Automatic suggestions are ready. Review every box before saving."
+          : finalStatus === "no_proposals"
+            ? "The automatic pass finished but found no suggestions for this drawing. Please label it manually; the screen’s count is zero because no boxes were generated."
+            : terminal.has(finalStatus)
+              ? `Automatic first pass ended: ${finalStatus.replaceAll("_", " ")}. Refresh and try manual labeling if no boxes are shown.`
+              : "The worker is still processing. Use Refresh in a moment to check for suggestions.");
+      } else {
+        setActionMessage(`Automatic first pass is ${result.status.replaceAll("_", " ")}.`);
+        await Promise.all([refreshQueue(), refreshDetail(selected)]);
+      }
     } catch (error) {
       const text = error instanceof Error ? error.message : "Could not queue automatic labeling.";
       setMessage(text);
