@@ -47,5 +47,42 @@ jobs:
       - name: Install assistant dependencies
         run: python -m pip install -r app/structural-labeling/assistant/requirements.txt
 
-      - name: Process queued PDF pages
-        run: python app/structural-labeling/assistant/worker.py --drain --max-jobs 40
+      - name: Inspect source geometry
+        working-directory: app/structural-labeling/assistant
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import cv2, numpy as np, httpx
+          import worker
+          from linkoteq.analyze import analyze
+          digest="718937d669d353708d46c00fa1ac79017befa2cbcd5624d0e8dc9b13e75f3355"
+          pdf=Path("S2.0_FOUNDATION_PLAN.pdf")
+          with httpx.Client() as client:
+              worker.download_source(client, "direct/78929355-3f3d-4df9-ae85-d384b90a2f4d/"+digest+"/5f5f8cfd-734c-4ad8-af74-58a89c8fb478/"+pdf.name,digest,pdf)
+          page=next(analyze(pdf,pages=[1]))
+          gray=np.array(page.image.convert("L"))
+          print("geometry",gray.shape,page.width,page.height,page.rotation)
+          for proposal in page.proposals:
+              print("proposal",proposal.label,proposal.box,proposal.evidence)
+          for w in [900,982,1000,1080,1200]:
+              g=cv2.resize(gray,(w,round(gray.shape[0]*w/gray.shape[1])),interpolation=cv2.INTER_AREA)
+              ink=(g<180).astype("uint8")
+              joined=cv2.morphologyEx(ink,cv2.MORPH_CLOSE,np.ones((1,3),np.uint8))
+              marks=cv2.morphologyEx(joined,cv2.MORPH_OPEN,np.ones((3,5),np.uint8))
+              stats=cv2.connectedComponentsWithStats(marks)[2][1:]
+              for y in (104,214,328,443,553):
+                  row=[]
+                  for x in (118,411):
+                      cx,cy=round(x*w/982),round(y*g.shape[0]/656)
+                      near=[(int(u-cx),int(v-cy),int(a),int(b)) for u,v,a,b,n in stats if abs(u+a/2-cx)<8 and abs(v+b/2-cy)<8]
+                      tile=g[cy-4:cy+5,cx-5:cx+6]
+                      row.append((near,int(tile.min()),int((tile<180).sum())))
+                  if w==1000: print("row",y,row)
+              from linkoteq.scan import paired_foundation_columns,Box
+              import inspect
+              import linkoteq.scan as scan
+              ns=dict(vars(scan))
+              exec(inspect.getsource(paired_foundation_columns).replace("sample_width = 1000","sample_width = "+str(w)),ns)
+              print("matched",w,[(round(p.box.center[0]*982/gray.shape[1]),round(p.box.center[1]*656/gray.shape[0])) for p in ns["paired_foundation_columns"](gray,Box(0,0,gray.shape[1],gray.shape[0]))])
+          pdf.unlink()
+          PY
