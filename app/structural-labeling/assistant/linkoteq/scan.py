@@ -224,10 +224,9 @@ def repeat_supports(hits, anchors, residential):
             yield Proposal("column", box, .72, "Repeated square post symbol on the framing plan", member="Post")
 
 
-def paired_foundation_columns(gray, area):
+def paired_foundation_columns(gray, area, sample_width=1000):
     """Find repeated pairs of compact end symbols connected by horizontal plan strokes."""
     height, width = gray.shape
-    sample_width = 1000
     sample_height = max(1, round(height * sample_width / width))
     ink = (cv2.resize(gray, (sample_width, sample_height), interpolation=cv2.INTER_AREA) < 180).astype("uint8")
     joined = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((1, 3), np.uint8))
@@ -737,6 +736,8 @@ def detect_scan(result, *, allow_ocr=True, registered=None):
     columns = scan_supports(deskewed, inverse, angle, area, text, residential)
     foundation = "FOUNDATION" in result.source.stem.upper() or "FOUNDATION PLAN" in context
     paired = paired_foundation_columns(gray, area) if foundation else []
+    if foundation and not paired:
+        paired = paired_foundation_columns(gray, area, sample_width=900)
     if paired:
         # OCR in adjacent notes can resemble a short column tag. Use the
         # corroborated span field for additional compact-symbol matches.
