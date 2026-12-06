@@ -16,6 +16,8 @@ type Candidate = {
   original_filename: string | null;
   source_ref: string;
   source_sha256: string;
+  source_kind?: string;
+  source_mime_type?: string | null;
   transform_metadata: unknown;
   duplicate_of: string | null;
   project_group_id?: string;
@@ -247,6 +249,30 @@ export default function StructuralLabelingWorkspace() {
     }
   }
 
+  async function runAutomaticFirstPass() {
+    if (!selected || !activeDetail || busy || saving || dirty || historical) return;
+    setBusy(true);
+    setActionMessage("Queueing automatic first pass...");
+    try {
+      const result = await labelingApi<{ status: string; autoLabelWorkerTriggered: boolean }>(
+        `/api/structural-labeling/candidates/${selected}/assistant`,
+        { method: "POST" },
+      );
+      setActionMessage(result.status === "pending"
+        ? result.autoLabelWorkerTriggered
+          ? "Automatic first pass queued. The worker was started; suggestions will appear in In Progress for review."
+          : "Automatic first pass queued. The worker will pick it up shortly; suggestions will appear in In Progress for review."
+        : `Automatic first pass is ${result.status.replaceAll("_", " ")}.`);
+      await Promise.all([refreshQueue(), refreshDetail(selected)]);
+    } catch (error) {
+      const text = error instanceof Error ? error.message : "Could not queue automatic labeling.";
+      setMessage(text);
+      setActionMessage(`Automatic first pass could not start: ${text}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function removeOne() {
     if (!selected || !selectedCandidate || !canRemove(selectedCandidate) || saving || dirty) return;
     if (!window.confirm(`Remove "${labelOf(selectedCandidate)}" from the active labeling queue? Source and audit history will be preserved.`)) return;
@@ -464,6 +490,16 @@ export default function StructuralLabelingWorkspace() {
                 {(!canEdit || historical) && <p>Read-only · {historical ? `Viewing revision ${viewRevision}` : statusLabel(state)}</p>}
                 {dirty && <p className="studio-notice" role="status">Unsaved changes — save before submitting or reviewing.</p>}
                 {!activeDetail && <p role="status">Loading drawing details…</p>}
+                {employeeCanAnnotate && selectedCandidate.source_kind === "website-upload" && activeDetail?.candidate.source_mime_type === "application/pdf" &&
+                  ["candidate", "suitable-for-labeling", "labeling-in-progress"].includes(state ?? "") &&
+                  activeDetail?.revisions.length === 0 && (
+                    <div className="action-row">
+                      <button type="button" disabled={busy || saving || dirty || historical || !activeDetail} onClick={() => void runAutomaticFirstPass()}>
+                        Run automatic first pass
+                      </button>
+                      <small>For an uploaded PDF with no existing labels. Suggestions are drafts and still need your review.</small>
+                    </div>
+                  )}
               </div>
 
               {manage && canRemove(selectedCandidate) && (
