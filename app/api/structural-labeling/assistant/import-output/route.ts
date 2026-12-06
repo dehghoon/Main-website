@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuthenticatedUser } from "../../../../lib/structural-labeling/server";
-import { assertAnnotationsValid } from "../../../../lib/structural-labeling/validation";
-import type { TransformMetadata } from "../../../../lib/structural-labeling/contract";
-import { assistantOutputAnnotations, parseAssistantOutput } from "../../../../lib/structural-labeling/automatic-assistant";
+import { requireAuthenticatedUser } from "../../../../../lib/structural-labeling/server";
+import { assertAnnotationsValid } from "../../../../../lib/structural-labeling/validation";
+import type { TransformMetadata } from "../../../../../lib/structural-labeling/contract";
+import { assistantOutputAnnotations, parseAssistantOutput } from "../../../../../lib/structural-labeling/automatic-assistant";
 
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const VERSION = "desktop-assistant-output-v1";
