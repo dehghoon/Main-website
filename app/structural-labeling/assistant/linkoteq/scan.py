@@ -176,7 +176,7 @@ def scan_callouts(groups):
     for text, box in groups:
         text = text.upper().replace("×", "X")
         if (len(text) > 68 or re.match(r"^\s*(?:\d+\s*[.)]|NOTE\b)", text) or
-                re.search(r"\b(?:INDICATES|CONNECTIONS?|REFER|DESIGN|TYPICAL DETAILS|SCHEDULE)\b", text)):
+                re.search(r"\b(?:INDICATES|CONNECTIONS?|REFER|DESIGN|TYPICAL DETAILS|SCHEDULE|EXCAVATIONS?|SHOULD|SHALL)\b", text)):
             continue
         if SUPPORT_WORD.search(text):
             yield "column", text, box
