@@ -5,7 +5,10 @@ The worker runs as a short-lived GitHub-hosted runner. It claims queued page job
 ## Required secrets
 
 1. In `dehghoon/Main-website`, open **Settings → Secrets and variables → Actions** and add repository secret `SUPABASE_SERVICE_ROLE_KEY` with the service-role key from the existing Linkoteq Timesheet Supabase project. Keep the value in GitHub Secrets; do not put it in this repository or a browser setting.
-2. In Vercel, add server environment variable `GITHUB_ACTIONS_DISPATCH_TOKEN` to the production deployment. It must be a fine-grained token limited to `dehghoon/Main-website` with **Actions: write**. The upload routes use it only to request a workflow dispatch; the workflow itself receives the Supabase key through GitHub Secrets.
+2. Create a Cloudflare Workers AI API token for the same account, then add the repository secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. The token needs **Workers AI: Read** and **Workers AI: Edit**. These enable the Moondream visual pass; without them the worker can only use its existing geometry and callout heuristics.
+3. In Vercel, add server environment variable `GITHUB_ACTIONS_DISPATCH_TOKEN` to the production deployment. It must be a fine-grained token limited to `dehghoon/Main-website` with **Actions: write**. The upload routes use it only to request a workflow dispatch; the workflow itself receives the Supabase and Cloudflare keys through GitHub Secrets.
+
+Workers AI currently includes 10,000 Neurons per day on its Free plan. Once that daily allowance is exhausted, further requests fail until it resets; no paid plan is required to use the included allowance.
 
 If the dispatch token is absent or the dispatch request fails, the durable Supabase queue remains intact and the hourly scheduled run can recover it. The workflow schedule and upload dispatch become active after this change reaches `main`.
 
