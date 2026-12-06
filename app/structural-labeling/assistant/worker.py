@@ -21,8 +21,8 @@ from linkoteq.geometry import Box, Proposal, suppress_duplicates
 
 
 LOG = logging.getLogger("structural-labeling-assistant")
-VERSION = "linkoteq-auto-assistant-v2-moondream-optional"
-VISION_VERSION = "moondream3.1-cloudflare-v1"
+VERSION = "linkoteq-auto-assistant-v3-tiled-vision"
+VISION_VERSION = "moondream3.1-cloudflare-tiles-v2"
 VISION_MODEL = "@cf/moondream/moondream3.1-9B-A2B"
 BUCKET = "structural-labeling-sources"
 MAX_PDF_BYTES = 50 * 1024 * 1024
@@ -121,65 +121,83 @@ def cloud_vision_proposals(client: httpx.Client, page) -> list[Proposal]:
         raise RuntimeError("Both CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required for visual detection")
 
     image = page.image.copy()
-    image.thumbnail((1800, 1800), Image.Resampling.LANCZOS)
-    buffer = BytesIO()
-    image.save(buffer, format="JPEG", quality=78, optimize=True)
-    image_data = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    image_width, image_height = image.size
+    # A structural plan shrunk to one full-page image hides small column marks
+    # and beam outlines. Two overlapping crops per axis retain local detail
+    # while keeping the inference count bounded to 12 requests per page.
+    tile_windows = []
+    for y0, y1 in ((0.0, 0.58), (0.42, 1.0)):
+        for x0, x1 in ((0.0, 0.58), (0.42, 1.0)):
+            tile_windows.append((
+                round(x0 * image_width), round(y0 * image_height),
+                round(x1 * image_width), round(y1 * image_height),
+            ))
     endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{VISION_MODEL}"
     headers = {"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"}
     categories = {
-        "column": "structural column or column symbol on a building structural floor plan",
-        "beam": "structural beam or girder on a building framing plan",
-        "wall": "structural wall or shear wall on a building plan",
+        "column": "a structural column footprint or column symbol, usually a small square or rectangle, on a structural foundation or framing plan; exclude text and unrelated grid intersections",
+        "beam": "a drawn structural beam or girder member, shown as a long narrow rectangle between supports on a structural framing plan; exclude dimension lines and text",
+        "wall": "a structural shear wall or bearing wall segment, shown as a thick continuous wall on a structural plan; exclude thin dimension lines",
     }
     proposals: list[Proposal] = []
-    for label, target in categories.items():
-        response = client.post(endpoint, headers=headers, json={
-            "task": "detect", "image": image_data, "target": target, "max_objects": 150,
-        })
-        response.raise_for_status()
-        payload = response.json()
-        if payload.get("success") is False:
-            raise RuntimeError(f"Cloudflare vision request failed: {str(payload.get('errors', 'unknown error'))[:240]}")
-        result = payload.get("result") or payload.get("data") or {}
-        objects = result if isinstance(result, list) else result.get("objects", []) if isinstance(result, dict) else []
-        LOG.info(
-            "Cloudflare detection label=%s result_type=%s result_keys=%s objects=%d",
-            label,
-            type(result).__name__,
-            sorted(result.keys()) if isinstance(result, dict) else [],
-            len(objects) if isinstance(objects, list) else -1,
-        )
-        accepted = 0
-        for item in objects[:150]:
-            if not isinstance(item, dict):
-                continue
-            box = item.get("box") if isinstance(item.get("box"), dict) else item
-            # Moondream returns normalized coordinates; Cloudflare's API schema
-            # may expose the same corners under either x_min or xmin.
-            try:
-                x0 = float(box.get("x_min", box.get("xmin")))
-                y0 = float(box.get("y_min", box.get("ymin")))
-                x1 = float(box.get("x_max", box.get("xmax")))
-                y1 = float(box.get("y_max", box.get("ymax")))
-                score = float(item.get("score", 0.5))
-            except (TypeError, ValueError):
-                continue
-            if max(abs(x0), abs(y0), abs(x1), abs(y1)) > 1.0001:
-                continue
-            x0, x1 = sorted((x0 * page.width, x1 * page.width))
-            y0, y1 = sorted((y0 * page.height, y1 * page.height))
-            if x0 < 0 or y0 < 0 or x1 > page.width or y1 > page.height or x1 - x0 < 0.5 or y1 - y0 < 0.5:
-                continue
-            proposals.append(Proposal(
-                label=label,
-                box=Box.corners_box(x0, y0, x1, y1),
-                score=max(0.0, min(score, 0.75)),
-                evidence=f"Cloudflare Moondream visual detection: {target}",
-                member=label.title(),
-            ))
-            accepted += 1
-        LOG.info("Cloudflare detections accepted label=%s count=%d", label, accepted)
+    for tile_index, (left, top, right, bottom) in enumerate(tile_windows, start=1):
+        tile = image.crop((left, top, right, bottom))
+        tile.thumbnail((1800, 1800), Image.Resampling.LANCZOS)
+        buffer = BytesIO()
+        tile.save(buffer, format="JPEG", quality=82, optimize=True)
+        image_data = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+        for label, target in categories.items():
+            response = client.post(endpoint, headers=headers, json={
+                "task": "detect", "image": image_data, "target": target, "max_objects": 150,
+            })
+            response.raise_for_status()
+            payload = response.json()
+            if payload.get("success") is False:
+                raise RuntimeError(f"Cloudflare vision request failed: {str(payload.get('errors', 'unknown error'))[:240]}")
+            if "result" in payload:
+                result = payload["result"]
+            elif "data" in payload:
+                result = payload["data"]
+            else:
+                result = {}
+            objects = result if isinstance(result, list) else result.get("objects", []) if isinstance(result, dict) else []
+            LOG.info(
+                "Cloudflare detection tile=%d label=%s result_type=%s objects=%d",
+                tile_index, label, type(result).__name__, len(objects) if isinstance(objects, list) else -1,
+            )
+            accepted = 0
+            for item in objects[:150]:
+                if not isinstance(item, dict):
+                    continue
+                box = item.get("box") if isinstance(item.get("box"), dict) else item
+                try:
+                    x0 = float(box.get("x_min", box.get("xmin")))
+                    y0 = float(box.get("y_min", box.get("ymin")))
+                    x1 = float(box.get("x_max", box.get("xmax")))
+                    y1 = float(box.get("y_max", box.get("ymax")))
+                    score = float(item.get("score", 0.5))
+                except (TypeError, ValueError):
+                    continue
+                if max(abs(x0), abs(y0), abs(x1), abs(y1)) > 1.0001:
+                    continue
+                pixel_x0 = left + min(x0, x1) * (right-left)
+                pixel_x1 = left + max(x0, x1) * (right-left)
+                pixel_y0 = top + min(y0, y1) * (bottom-top)
+                pixel_y1 = top + max(y0, y1) * (bottom-top)
+                page_x0, page_x1 = pixel_x0*page.width/image_width, pixel_x1*page.width/image_width
+                page_y0, page_y1 = pixel_y0*page.height/image_height, pixel_y1*page.height/image_height
+                if (page_x0 < 0 or page_y0 < 0 or page_x1 > page.width or page_y1 > page.height or
+                        page_x1-page_x0 < 0.5 or page_y1-page_y0 < 0.5):
+                    continue
+                proposals.append(Proposal(
+                    label=label,
+                    box=Box.corners_box(page_x0, page_y0, page_x1, page_y1),
+                    score=max(0.0, min(score, 0.75)),
+                    evidence=f"Cloudflare Moondream tiled detection: {target}",
+                    member=label.title(),
+                ))
+                accepted += 1
+            LOG.info("Cloudflare detections accepted tile=%d label=%s count=%d", tile_index, label, accepted)
     return proposals
 
 
