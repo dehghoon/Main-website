@@ -231,6 +231,8 @@ export default function UploadDrawing({
         background: "#fff",
       }}
     >
+      <h2>Upload and automatic first-pass labeling</h2>
+      <p>PDF pages are queued for automatic suggestions when the private assistant worker is active. Pages with proposals appear in In Progress for human review. For an existing desktop run, import its output JSON here.</p>
       <div
         style={{
           display: "flex",
