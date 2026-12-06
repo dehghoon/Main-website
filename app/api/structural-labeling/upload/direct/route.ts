@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthenticatedUser } from "../../../../../lib/structural-labeling/server";
 import { enqueueAutomaticLabeling } from "../../../../../lib/structural-labeling/auto-queue";
+import { dispatchAutomaticAssistantWorker } from "../../../../../lib/structural-labeling/auto-assistant-dispatch";
 import { deriveSourcePages } from "../../../../../lib/structural-labeling/source-geometry";
 import {
   STRUCTURAL_LABELING_ALLOWED_MIME_TYPES,
@@ -206,6 +207,9 @@ export async function POST(request: NextRequest) {
       payload.mimeType,
       (data ?? []) as string[],
     );
+    const autoLabelWorkerTriggered = autoLabeling.queued > 0
+      ? await dispatchAutomaticAssistantWorker()
+      : false;
 
     keepUploadedObject = true;
 
@@ -224,6 +228,7 @@ export async function POST(request: NextRequest) {
         ? autoLabeling.available ? (autoLabeling.queued ? "queued" : "no-new-jobs") : "unavailable"
         : "not-supported",
       autoLabelJobsQueued: autoLabeling.queued,
+      autoLabelWorkerTriggered,
     });
   } catch (error) {
     const message =

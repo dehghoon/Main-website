@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import argparse
 import logging
 import os
 from pathlib import Path
@@ -142,18 +143,49 @@ def process_job(client: httpx.Client, job: dict) -> None:
         LOG.warning("Auto-label job %s failed: %s", job_id, detail)
 
 
+def claim_and_process(client: httpx.Client) -> bool:
+    job = rpc(client, "labeling_claim_auto_label_job", {})
+    if not isinstance(job, dict) or not job.get("id"):
+        return False
+    process_job(client, job)
+    return True
+
+
 def main() -> None:
     global SUPABASE_URL, SERVICE_ROLE_KEY
+    parser = argparse.ArgumentParser(description="Process automatic structural-labeling jobs.")
+    parser.add_argument(
+        "--drain",
+        action="store_true",
+        help="Process queued jobs until the queue is empty, then exit.",
+    )
+    parser.add_argument(
+        "--max-jobs",
+        type=int,
+        default=40,
+        help="Maximum jobs to claim in drain mode (default: 40).",
+    )
+    args = parser.parse_args()
+    if args.max_jobs < 1:
+        parser.error("--max-jobs must be greater than zero")
+
     SUPABASE_URL = env("SUPABASE_URL").rstrip("/")
     SERVICE_ROLE_KEY = env("SUPABASE_SERVICE_ROLE_KEY")
     timeout = httpx.Timeout(connect=15, read=90, write=30, pool=15)
     with httpx.Client(timeout=timeout, follow_redirects=False) as client:
         LOG.info("Automatic assistant worker started (%s)", VERSION)
+        if args.drain:
+            processed = 0
+            while processed < args.max_jobs:
+                if not claim_and_process(client):
+                    break
+                processed += 1
+            LOG.info("Drain complete (%d jobs processed)", processed)
+            return
+
         while True:
             try:
-                job = rpc(client, "labeling_claim_auto_label_job", {})
-                if isinstance(job, dict) and job.get("id"):
-                    process_job(client, job)
+                if claim_and_process(client):
                     continue
             except Exception:
                 LOG.exception("Auto-label queue poll failed")

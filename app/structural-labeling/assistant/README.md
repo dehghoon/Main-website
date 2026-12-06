@@ -30,7 +30,9 @@ Run one worker instance with these environment variables:
 - `SUPABASE_SERVICE_ROLE_KEY` (private service environment only; never a browser or public variable)
 - Optional `POLL_SECONDS` (default 4)
 
-The matching Supabase migration must be applied before accepting uploads. Configure the worker as a private Render background worker or another private long-running service. Do not expose this worker as an unauthenticated HTTP endpoint. It processes one page at a time and retries transient failures up to three attempts.
+The matching Supabase migration must be applied before accepting uploads. For the free GitHub Actions runner, configure the repository secret `SUPABASE_SERVICE_ROLE_KEY`, then run `python app/structural-labeling/assistant/worker.py --drain --max-jobs 40`. The GitHub Actions workflow also runs hourly as a recovery poll. Upload requests can wake it immediately after `GITHUB_ACTIONS_DISPATCH_TOKEN` is added to the website's server environment. See [GITHUB_ACTIONS_SETUP.md](./GITHUB_ACTIONS_SETUP.md).
+
+The worker also supports the original long-running mode (the default) for a private background worker. Do not expose it as an unauthenticated HTTP endpoint. It processes one page at a time and retries transient failures up to three attempts.
 
 ## Source and data boundary
 
