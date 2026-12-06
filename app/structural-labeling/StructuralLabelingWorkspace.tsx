@@ -17,6 +17,7 @@ type Candidate = {
   source_ref: string;
   source_sha256: string;
   source_kind?: string;
+  source_mime_type?: string | null;
   transform_metadata: unknown;
   duplicate_of: string | null;
   project_group_id?: string;
@@ -489,7 +490,7 @@ export default function StructuralLabelingWorkspace() {
                 {(!canEdit || historical) && <p>Read-only · {historical ? `Viewing revision ${viewRevision}` : statusLabel(state)}</p>}
                 {dirty && <p className="studio-notice" role="status">Unsaved changes — save before submitting or reviewing.</p>}
                 {!activeDetail && <p role="status">Loading drawing details…</p>}
-                {employeeCanAnnotate && selectedCandidate.source_kind === "website-upload" &&
+                {employeeCanAnnotate && selectedCandidate.source_kind === "website-upload" && activeDetail?.candidate.source_mime_type === "application/pdf" &&
                   ["candidate", "suitable-for-labeling", "labeling-in-progress"].includes(state ?? "") &&
                   activeDetail?.revisions.length === 0 && (
                     <div className="action-row">
