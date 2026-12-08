@@ -50,9 +50,12 @@
 .facts dd { text-align: start; font-weight: 600; margin-top: 4px; }
 .next { padding: 12px; border-inline-start: 3px solid #25836d; background: #ecf6f1; }
 .report { border-top: 1px solid var(--line); padding-top: 12px; }
+.marketingTabs { position: sticky; top: 8px; z-index: 20; flex-wrap: nowrap; overflow-x: auto; background: #fff; padding: 8px; border: 1px solid var(--line); border-radius: 12px; scrollbar-width: thin; }
+.marketingTabs button { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
 @media (max-width: 520px) {
   .heroIcon { display: none; }
   .flow li { flex-basis: 40%; }
+  .marketingTabs { margin-inline: -8px; }
 }
 .mainNav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 .mainNav button { border: 1px solid #d9e5df; border-radius: 9px; background: #fff; color: #173931; padding: 8px 10px; min-height: 40px; font: inherit; font-size: .9rem; cursor: pointer; }

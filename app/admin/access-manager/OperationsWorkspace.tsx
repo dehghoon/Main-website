@@ -10,6 +10,8 @@ import BlogReports from "./BlogReports";
 import NewsReports from "./NewsReports";
 import SeoWorkspace from "./SeoWorkspace";
 import CompetitorWorkspace from "./CompetitorWorkspace";
+import CrmWorkspace from "./CrmWorkspace";
+import MarketingOverview from "./MarketingOverview";
 import styles from "./operations.module.css";
 
 type Tool = {
@@ -290,7 +292,22 @@ export default function OperationsWorkspace({ token, employee = false, previewSn
   const [snapshot, setSnapshot] = useState<Snapshot | null>(previewSnapshot ?? null);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState(employee ? (previewSnapshot?.tools[0]?.tool ?? "") : "3D Model");
-  const [marketing, setMarketing] = useState<"blog" | "news" | "video" | "seo" | "competitors">("blog");
+  const [marketing, setMarketingState] = useState<"overview" | "blog" | "news" | "video" | "seo" | "competitors" | "crm">("overview");
+
+  const setMarketing = (tab: string) => {
+    const allowed = ["overview", "blog", "news", "video", "seo", "competitors", "crm"] as const;
+    if (!allowed.includes(tab as (typeof allowed)[number])) return;
+    setMarketingState(tab as (typeof allowed)[number]);
+    try { window.localStorage.setItem("linkoteq-marketing-tab", tab); window.history.replaceState(null, "", `#marketing-${tab}`); } catch { /* Navigation still works without persistence. */ }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const hash = window.location.hash.replace("#marketing-", "");
+    const saved = window.localStorage.getItem("linkoteq-marketing-tab") || "";
+    const tab = hash || saved;
+    if (["overview", "blog", "news", "video", "seo", "competitors", "crm"].includes(tab)) setMarketingState(tab as typeof marketing);
+  }, []);
 
   useEffect(() => {
     if (previewSnapshot) return;
@@ -417,13 +434,16 @@ export default function OperationsWorkspace({ token, employee = false, previewSn
 
     {view === "marketing" && <div className={styles.panel}>
       <div className={styles.title}><Megaphone aria-hidden="true" /><h2>گردش‌کار بازاریابی <bdi>GPT-8</bdi></h2></div>
-      <div className={styles.toolPicker} aria-label="انتخاب گردش‌کار بازاریابی">
+      <div className={`${styles.toolPicker} ${styles.marketingTabs}`} aria-label="انتخاب گردش‌کار بازاریابی">
+        <button type="button" aria-pressed={marketing === "overview"} onClick={() => setMarketing("overview")}>Overview</button>
         <button type="button" aria-pressed={marketing === "blog"} onClick={() => setMarketing("blog")}>وبلاگ و شبکه‌های اجتماعی</button>
         <button type="button" aria-pressed={marketing === "news"} onClick={() => setMarketing("news")}>اخبار فناوری</button>
         <button type="button" aria-pressed={marketing === "seo"} onClick={() => setMarketing("seo")}>سئو و گزارش هفتگی</button>
         <button type="button" aria-pressed={marketing === "competitors"} onClick={() => setMarketing("competitors")}>تحلیل رقبا</button>
         <button type="button" aria-pressed={marketing === "video"} onClick={() => setMarketing("video")}>ویدیو و آموزش</button>
+        <button type="button" aria-pressed={marketing === "crm"} onClick={() => setMarketing("crm")}>Leads & CRM</button>
       </div>
+      {marketing === "overview" && <MarketingOverview token={token} preview={!!previewSnapshot} onNavigate={setMarketing}/>}
       {marketing === "blog" && <>
         <ol className={styles.flow}>{["پیش‌نویس · دوشنبه و چهارشنبه ۹ صبح تورنتو", "بازبینی و انتشار دستی توسط مالک", "صف شبکه‌های اجتماعی · سه ساعت پس از انتشار", "Windsor.ai · بررسی نتیجه و لینک هر شبکه"].map(item => <li key={item}>{item}</li>)}</ol>
         <div dir="ltr" lang="en" className={styles.report}>{previewSnapshot ? <p>گزارش‌های واقعی پس از ورود مالک بارگذاری می‌شوند؛ این بخش حفظ شده است.</p> : <BlogReports token={token}/>}</div>
@@ -434,6 +454,7 @@ export default function OperationsWorkspace({ token, employee = false, previewSn
       </>}
       {marketing === "seo" && <SeoWorkspace token={token} preview={!!previewSnapshot}/>}
       {marketing === "competitors" && <CompetitorWorkspace token={token} preview={!!previewSnapshot}/>}
+      {marketing === "crm" && <CrmWorkspace token={token} preview={!!previewSnapshot}/>}
       {marketing === "video" && <>
         <ol className={styles.flow}>{["انتخاب موضوع و تهیهٔ سناریو", "تحویل سناریو به Muse / Google Flow", "بازبینی پیش‌نمایش", "ثبت لینک خروجی یا آموزش"].map(item => <li key={item}>{item}</li>)}</ol>
         <p>وضعیت اتصال: اجرای خودکار Muse و Flow در این محیط تأیید نشده است. لینک‌های ثبت‌شدهٔ ویدیو در بخش اخبار قابل مشاهده‌اند.</p>
