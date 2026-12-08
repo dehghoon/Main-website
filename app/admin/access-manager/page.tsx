@@ -31,6 +31,7 @@ export default function AccessManager() {
  const [catalogMessage,setCatalogMessage]=useState("");
  const [timesheetProfiles,setTimesheetProfiles]=useState<{id:string;full_name:string;email:string;role:string}[]>([]);
  const [timesheetMessage,setTimesheetMessage]=useState("");
+ const [timesheetEntryCount,setTimesheetEntryCount]=useState<number|null>(null);
  const [grantEmail,setGrantEmail]=useState("");
  const [grantPermission,setGrantPermission]=useState("");
  const [grantMessage,setGrantMessage]=useState("");
@@ -196,10 +197,10 @@ export default function AccessManager() {
   finally{setGrantBusy(false);}
  }
  async function loadTimesheet() {
-  if(!token)return;setTimesheetMessage("");
+  if(!token)return;setTimesheetMessage("");setTimesheetProfiles([]);setTimesheetEntryCount(null);
   try {const r=await fetch("/api/admin/access-manager/timesheet",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
    if(!r.ok)throw new Error("Timesheet role inspection unavailable ("+r.status+").");
-   const body=await r.json();setTimesheetProfiles(body.profiles??[]);
+   const body=await r.json();setTimesheetProfiles(body.profiles??[]);setTimesheetEntryCount(body.summary?.visibleEntryCount??null);
   }catch(e){setTimesheetMessage(e instanceof Error?e.message:"Unable to load Timesheet roles.");}
  }
  async function loadCatalog() {
@@ -253,7 +254,7 @@ export default function AccessManager() {
  {(["labeling.workspace","labeling.upload","labeling.annotate","labeling.submit"] as const).map(permission=><label key={permission} style={{display:"flex",alignItems:"center",gap:6}}><input type="checkbox" disabled={labelingLoading} checked={employee.permissions?.includes(permission)??false} onChange={e=>void setLabelingPermission(employee.email,permission,e.target.checked)}/>{permission}</label>)}</div></article>)}
  </section>
  </> }
- {section==="Timesheet"&&<><h3>Existing Timesheet roles (read-only)</h3><p>Owner is a platform role, not a Timesheet database role. Role changes are disabled until database-level authorization is verified.</p><button type="button" onClick={()=>void loadTimesheet()}>Refresh Timesheet users</button>{timesheetMessage&&<p role="alert">{timesheetMessage}</p>}{timesheetProfiles.map(p=><p key={p.id}>{p.full_name} · {p.email} — <strong>{p.role}</strong></p>)}</>}
+ {section==="Timesheet"&&<><h3>Existing Timesheet roles (read-only)</h3><p>Owner is a platform role, not a Timesheet database role. Role changes are disabled until database-level authorization is verified.</p><button type="button" onClick={()=>void loadTimesheet()}>Refresh Timesheet users</button>{timesheetMessage&&<p role="alert">{timesheetMessage}</p>}{timesheetEntryCount!==null&&<p role="status">{timesheetProfiles.length} Timesheet profiles · {timesheetEntryCount} visible time entries</p>}{timesheetProfiles.map(p=><p key={p.id}>{p.full_name} · {p.email} — <strong>{p.role}</strong></p>)}</>}
  {section!=="Employees"&&<><h3>Owner grant / revoke {section} permissions</h3><label>Employee email <input type="email" value={grantEmail} onChange={e=>setGrantEmail(e.target.value)} placeholder="employee@example.com"/></label><label>Permission <select value={grantPermission} onChange={e=>setGrantPermission(e.target.value)}><option value="">Choose permission</option>{catalog.filter(p=>p.area.toLowerCase().includes(section==="Timesheet"?"timesheet":"blog")).map(p=><option key={p.permission} value={p.permission}>{p.label}</option>)}</select></label><div style={{display:"flex",gap:10,marginTop:12}}><button type="button" disabled={grantBusy||!grantEmail||!grantPermission||!grantPermission.startsWith(section==="Timesheet"?"timesheet.":"blog.")} onClick={()=>void changePlatformPermission(true)}>Grant</button><button type="button" disabled={grantBusy||!grantEmail||!grantPermission||!grantPermission.startsWith(section==="Timesheet"?"timesheet.":"blog.")} onClick={()=>void changePlatformPermission(false)}>Revoke</button></div>{grantMessage&&<p role="status">{grantMessage}</p>}</>}
  {catalog.filter(item=>section==="Employees"||item.area?.toLowerCase().includes(section==="Timesheet"?"time":"blog")||item.permission?.toLowerCase().includes(section==="Timesheet"?"time":"blog")).map(item=><article key={item.permission} style={{border:"1px solid #ccd8e0",borderRadius:10,padding:12,marginTop:10}}><strong>{item.label}</strong><p>{item.permission} · {item.area}</p><p>{item.description}</p></article>)}
  </section>:section==="Beta Access"?<section><h2>Customer tool access requests</h2><button type="button" disabled={toolRequestBusy} onClick={()=>void loadToolRequests()}>Refresh pending requests</button>{toolRequestMessage&&<p role="status">{toolRequestMessage}</p>}{pendingToolRequests.map(item=><article key={item.id} style={{border:"1px solid #ccd8e0",borderRadius:10,padding:12,marginTop:10}}><p><strong>{item.tool_key}</strong> — {item.access_type}</p><p>Customer ID: {item.customer_id}</p><p>Requested: {new Date(item.created_at).toLocaleString()}</p><button type="button" disabled={toolRequestBusy} onClick={()=>void reviewToolRequest(item.id,"approve")}>Approve and grant access</button> <button type="button" disabled={toolRequestBusy} onClick={()=>void reviewToolRequest(item.id,"reject")}>Reject</button></article>)}<h2>Manual customer trial access</h2>
