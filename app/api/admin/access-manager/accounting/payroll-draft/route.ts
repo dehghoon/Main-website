@@ -42,14 +42,22 @@ export async function POST(request:NextRequest){
 
   let result:ReturnType<typeof buildEmployeePayrollDraft>;
   try{result=buildEmployeePayrollDraft({kind:b.kind,grossCents:gross,date:b.payDate,direct:false,deductions:{incomeTaxCents:b.incomeTaxCents,cppCents:b.cppCents,cpp2Cents:b.cpp2Cents,eiCents:b.eiCents,employerCppCents:b.employerCppCents,employerCpp2Cents:b.employerCpp2Cents,employerEiCents:b.employerEiCents,source:"CRA_PDOC",taxYear:payDate.getUTCFullYear(),reference:b.reference}})}catch{return json({error:"invalid_payroll_amounts"},400)}
-  if(b.action==="save_journal"){
+  const action=b.action??"pdf";
+  if(!["pdf","save_journal","prepare_both"].includes(action))return json({error:"invalid_action"},400);
+  const employeeName=person.data.full_name;
+  async function saveJournal(){
    // Stable per employee/pay month; changed amounts require an explicit correction workflow.
    const hex=createHash("sha256").update("linkoteq-payroll-draft-v1:"+b.profileId+":"+b.month).digest("hex");
    const key=hex.slice(0,8)+"-"+hex.slice(8,12)+"-4"+hex.slice(13,16)+"-8"+hex.slice(17,20)+"-"+hex.slice(20,32);
-   const saved=await db.rpc("accounting_save_journal_draft",{p_actor:user.id,p_key:key,p_date:b.payDate,p_description:"Payroll draft "+b.month+" / "+person.data.full_name+" (owner-entered CRA amounts)",p_lines:result.journal.lines.map(l=>({code:l.accountCode,debit:l.debitCents,credit:l.creditCents}))});
-   if(saved.error){if(saved.error.message==="idempotency_conflict")return json({error:"payroll_draft_exists_with_different_values"},409);throw Error("payroll_draft_save_failed")}
+   const saved=await db.rpc("accounting_save_journal_draft",{p_actor:user.id,p_key:key,p_date:b.payDate,p_description:"Payroll draft "+b.month+" / "+employeeName+" (owner-entered CRA amounts)",p_lines:result.journal.lines.map(l=>({code:l.accountCode,debit:l.debitCents,credit:l.creditCents}))});
+   if(saved.error){if(saved.error.message==="idempotency_conflict")return {conflict:true as const,id:null};throw Error("payroll_draft_save_failed")}
    if(typeof saved.data!=="string"||!uuid.test(saved.data))throw Error("payroll_draft_save_failed");
-   return json({id:saved.data,status:"draft",posted:false},201);
+   return {conflict:false as const,id:saved.data};
+  }
+  if(action==="save_journal"){
+   const saved=await saveJournal();
+   if(saved.conflict)return json({error:"payroll_draft_exists_with_different_values"},409);
+   return json({id:saved.id,status:"draft",posted:false},201);
   }
   const pdf=await PDFDocument.create();const page=pdf.addPage([612,792]);const font=await pdf.embedFont(StandardFonts.Helvetica);const bold=await pdf.embedFont(StandardFonts.HelveticaBold);
   const safe=(s:string)=>s.replace(/[^\x20-\x7e]/g,"?").slice(0,85);
@@ -62,6 +70,12 @@ export async function POST(request:NextRequest){
   y-=8;text("Employer contributions (separate): "+cad(result.employerContributionCents));text("Deduction reference: "+b.reference);
   y-=8;text("Owner-entered CRA PDOC amounts; not independently verified.",10);text("Base earnings draft only. No overtime, leave or vacation adjustments.",10);text("Not an issued statutory pay statement or a payment instruction.",10);text("No journal posted, no Wave transfer, no payment.",10);
   const bytes=await pdf.save();
-  return new NextResponse(new Uint8Array(bytes).buffer,{headers:{...headers,"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="linkoteq-pay-statement-draft.pdf"'}});
+  let journalHeaders:Record<string,string>={};
+  if(action==="prepare_both"){
+   const saved=await saveJournal();
+   if(saved.conflict)return json({error:"payroll_draft_exists_with_different_values"},409);
+   journalHeaders={"X-Linkoteq-Journal-Draft-Id":saved.id,"X-Linkoteq-Payroll-Status":"draft"};
+  }
+  return new NextResponse(new Uint8Array(bytes).buffer,{headers:{...headers,...journalHeaders,"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="linkoteq-pay-statement-draft.pdf"'}});
  }catch(e){const r=commandCenterError(e);return json({error:r.error},r.status)}
 }

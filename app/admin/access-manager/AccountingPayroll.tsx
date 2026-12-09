@@ -48,14 +48,13 @@ export default function AccountingPayroll({token,language,initialPerson="",initi
    const payload={profileId:person,month,payDate,kind,basis:context.compensation.basis,reference,reviewed,action:saveJournal?"save_journal":"pdf",...Object.fromEntries(fields.map(([k])=>[k,cents(deductions[k]??"")]))};
    const submit=(action:string)=>fetch("/api/admin/access-manager/accounting/payroll-draft",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({...payload,action})});
    if(combined){
-    const saved=await submit("save_journal");const b=await saved.json();
-    if(!saved.ok||b.status!=="draft")throw Error("journal_not_confirmed");
+    const response=await submit("prepare_both");
+    const draftId=response.headers.get("X-Linkoteq-Journal-Draft-Id");
+    if(!response.ok||!draftId||response.headers.get("X-Linkoteq-Payroll-Status")!=="draft"||!response.headers.get("content-type")?.includes("application/pdf"))throw Error("combined_not_confirmed");
     try{
-     const response=await submit("pdf");
-     if(!response.ok||!response.headers.get("content-type")?.includes("application/pdf"))throw Error();
      const url=URL.createObjectURL(await response.blob());const a=document.createElement("a");a.href=url;a.download="linkoteq-pay-statement-draft-"+month+".pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
      setMessage(fa?"سند حقوق ذخیره و پیش‌نویس فیش دانلود شد؛ پرداخت یا صدور رسمی انجام نشد.":"Payroll journal saved and draft PDF downloaded. No official issuance or payment.");
-    }catch{setMessage(fa?"سند حقوق ذخیره شد، اما دانلود فیش ناموفق بود؛ فقط دانلود PDF را تکرار کنید.":"Journal saved, but PDF download failed. Retry PDF download only.")}
+    }catch{setMessage(fa?"سند حقوق ذخیره شد، اما دانلود فیش ناموفق بود؛ با همان اطلاعات دوباره تهیه کنید.":"Journal saved, but PDF download failed. Retry with unchanged inputs.")}
     return;
    }
    const response=await submit(payload.action);
