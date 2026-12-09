@@ -20,6 +20,15 @@ function WaveConnection({token, language}: {token: string; language: "en" | "fa"
   const [result, setResult] = useState<Probe | null>(null);
   const [businesses,setBusinesses]=useState<string[]|null>(null);
   const [businessError,setBusinessError]=useState(false);
+  const [accountNames,setAccountNames]=useState<string[]|null>(null);
+  const [accountStatus,setAccountStatus]=useState("");
+  const [selectedBusiness,setSelectedBusiness]=useState("");
+  const [accountBusy,setAccountBusy]=useState(false);
+  async function readAccounts(){
+   if(!businesses||selectedBusiness===""||accountBusy)return;
+   setAccountBusy(true);setAccountNames(null);setAccountStatus("");
+   try{const params=new URLSearchParams({business:selectedBusiness,name:businesses[Number(selectedBusiness)]});const r=await fetch("/api/admin/access-manager/accounting/wave-businesses?"+params,{headers:{Authorization:"Bearer "+token},cache:"no-store"});const b=await r.json();if(!r.ok||!Array.isArray(b.accounts))throw Error();setAccountNames(b.accounts.map((x:{name:string})=>x.name));setAccountStatus("First page: "+b.accounts.length+" accounts. Read only; mapping not saved.")}catch{setAccountStatus("Account read not verified. Check Wave API access or schema.")}finally{setAccountBusy(false)}
+  }
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -28,9 +37,9 @@ function WaveConnection({token, language}: {token: string; language: "en" | "fa"
   }, [token]);
   const fa = language === "fa";
   async function check() {
-    if (!token || active.current) return;
+    if (!token || active.current || accountBusy) return;
     const controller = new AbortController();
-    active.current = controller; setBusy(true); setResult(null); setBusinesses(null); setBusinessError(false);
+    active.current = controller; setBusy(true); setResult(null); setBusinesses(null); setBusinessError(false);setSelectedBusiness("");setAccountNames(null);setAccountStatus("");
     try {
       const response = await fetch("/api/admin/access-manager/accounting/wave-probe", {
         headers: {Authorization: "Bearer " + token}, cache: "no-store", signal: controller.signal,
@@ -64,7 +73,7 @@ function WaveConnection({token, language}: {token: string; language: "en" | "fa"
       {typeof result.businessesReturned === "number" && <p>{fa ? "تعداد شرکت‌های بازگشتی (حداکثر ۱۰): " : "Businesses returned (up to 10): "}{result.businessesReturned}</p>}
       {typeof result.upstreamStatus === "number" && <p>HTTP {result.upstreamStatus}</p>}
     </div>}
-    {businesses&&<><h4>{fa?"شرکت‌های قابل دسترسی در Wave":"Accessible Wave businesses"}</h4><ul>{businesses.map((name,i)=><li key={i}>{name}</li>)}</ul></>}
+    {businesses&&<><h4>{fa?"شرکت‌های قابل دسترسی در Wave":"Accessible Wave businesses"}</h4><label>{fa?"انتخاب شرکت":"Select business"}<select value={selectedBusiness} disabled={accountBusy} onChange={e=>{setSelectedBusiness(e.target.value);setAccountNames(null);setAccountStatus("")}}><option value="">Choose Wave business</option>{businesses.map((name,i)=><option value={i} key={i}>{name}</option>)}</select></label><button type="button" disabled={selectedBusiness===""||accountBusy||busy} onClick={()=>void readAccounts()}>{fa?"خواندن حساب‌های Wave":"Read Wave accounts"}</button>{accountStatus&&<p role="status">{accountStatus}</p>}{accountNames&&<ul>{accountNames.map((name,i)=><li key={i}>{name}</li>)}</ul>}</>}
     {businessError&&<p role="alert">{fa?"خواندن نام شرکت‌ها ناموفق بود.":"Unable to read business names."}</p>}
     <h4>{fa?"گردش ارتباط حسابداری":"Accounting integration workflow"}</h4>
     <ol><li>{fa?"ثبت پیش‌نویس سند و پیوست در Linkoteq":"Create journal draft and receipt in Linkoteq"}</li><li>{fa?"تأیید Business صحیح و نگاشت حساب‌ها (هنوز فعال نیست)":"Confirm Wave business and map accounts (not enabled)"}</li><li>{fa?"تأیید سند و انتقال به Wave (غیرفعال)":"Approve and transfer to Wave (disabled)"}</li><li>{fa?"تطبیق نتیجه با دفتر Wave (غیرفعال)":"Reconcile with Wave ledger (disabled)"}</li></ol>
