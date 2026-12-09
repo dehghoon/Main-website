@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import AccountingTimesheet from "./AccountingTimesheet";
 
 type Probe = { status: string; businessesReturned?: number; upstreamStatus?: number; writeVerified?: boolean };
 const messages: Record<string, [string, string]> = {
@@ -12,7 +13,7 @@ const messages: Record<string, [string, string]> = {
   wave_request_failed: ["The request to Wave failed.", "ارتباط با Wave ناموفق بود."],
   request_failed: ["The connection check is unavailable.", "تست اتصال در دسترس نیست."],
 };
-export default function AccountingWaveProbe({token, language}: {token: string; language: "en" | "fa"}) {
+function WaveConnection({token, language}: {token: string; language: "en" | "fa"}) {
   const [result, setResult] = useState<Probe | null>(null);
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
@@ -51,5 +52,30 @@ export default function AccountingWaveProbe({token, language}: {token: string; l
       {typeof result.upstreamStatus === "number" && <p>HTTP {result.upstreamStatus}</p>}
     </div>}
     <p>{fa ? "دسترسی نوشتن، حساب‌های مالی، فاکتورها و وضعیت پلن هنوز آزمایش نشده‌اند." : "Write access, financial accounts, invoices, and plan eligibility have not yet been tested."}</p>
+  </section>;
+}
+
+const sections = [
+  ["Overview","نمای کلی"],["Documents","اسناد مالی"],["Timesheet Costing","هزینه ساعات کاری"],
+  ["Subscriptions","اشتراک‌ها"],["Hardware and Assets","تجهیزات و دارایی‌ها"],["Invoices","فاکتورها"],
+  ["Wave Sync","اتصال Wave"],["Reports","گزارش‌ها"],["Settings","تنظیمات"]
+] as const;
+export default function AccountingWaveProbe({token,language}:{token:string;language:"en"|"fa"}){
+  const [section,setSection]=useState(0);
+  const fa=language==="fa";
+  const descriptions:Record<number,[string,string]>={
+    1:["Accounting documents, receipts, approval and posting are not enabled yet.","اسناد مالی، رسیدها، تأیید و ثبت نهایی هنوز فعال نیستند."],
+    3:["Recurring subscription records and renewal reminders are not enabled yet.","ثبت اشتراک‌های دوره‌ای و یادآوری تمدید هنوز فعال نیست."],
+    4:["Asset register and hardware purchases are not enabled yet.","ثبت تجهیزات و دارایی‌ها هنوز فعال نیست."],
+    5:["Draft invoice creation and reconciliation are not enabled yet.","ایجاد پیش‌نویس فاکتور و تطبیق پرداخت هنوز فعال نیست."],
+    7:["Financial reports need verified account mappings, approved time and cost rates.","گزارش مالی به نگاشت حساب‌ها، ساعات تأییدشده و نرخ هزینه نیاز دارد."],
+    8:["Accounting roles, tax settings and approval rules require approved database changes.","نقش‌های حسابداری، مالیات و قواعد تأیید به تغییرات مصوب دیتابیس نیاز دارند."]
+  };
+  return <section lang={language} style={{maxWidth:"100%",minWidth:0,overflowWrap:"anywhere"}}>
+    <h2>{fa?"حسابداری":"Accounting"}</h2>
+    <nav aria-label={fa?"بخش‌های حسابداری":"Accounting sections"} style={{display:"flex",overflowX:"auto",gap:8,paddingBottom:8,maxWidth:"100%"}}>
+      {sections.map((s,i)=><button key={s[0]} type="button" aria-pressed={i===section} onClick={()=>setSection(i)} style={{whiteSpace:"nowrap",flexShrink:0,minHeight:44,border:"1px solid #b6ccc6",borderRadius:8,padding:"8px 12px",background:i===section?"#174d40":"transparent",color:i===section?"white":"inherit"}}>{s[fa?1:0]}</button>)}
+    </nav>
+    {section===0?<><AccountingTimesheet token={token} language={language} overview/><p>{fa?"موجودی نقدی، فاکتورهای پرداخت‌نشده و هزینه‌ها هنوز از Wave خوانده نشده‌اند.":"Cash balances, unpaid invoices and expenses have not been read from Wave yet."}</p><button type="button" onClick={()=>setSection(2)}>{fa?"جزئیات ساعات کاری":"View time entries"}</button></>:section===2?<AccountingTimesheet token={token} language={language}/>:section===6?<WaveConnection token={token} language={language}/>:<div><h3>{sections[section][fa?1:0]}</h3><p role="status">{descriptions[section]?.[fa?1:0]}</p></div>}
   </section>;
 }
