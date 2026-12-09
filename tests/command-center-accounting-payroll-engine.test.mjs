@@ -197,3 +197,18 @@ test('PDOC comparison matches cents exactly and reports even one cent mismatch; 
  const bad=compare({...f,expected:{...expected,incomeTaxCents:expected.incomeTaxCents+1}});assert.deepEqual(bad.differences,[{field:'incomeTaxCents',actual:expected.incomeTaxCents,expected:expected.incomeTaxCents+1,delta:-1}]);
  assert.throws(()=>compare({...f,edition:124}),/fixture_edition_mismatch/);assert.throws(()=>compare({...f,expected:{...expected,netPayCents:null}}));
 });
+
+// Third-party reported outputs are regression evidence, not official acceptance.
+const thirdParty=JSON.parse(fs.readFileSync('contracts/command-center/payroll-third-party-regression-v1.json','utf8'));
+test('third-party regression remains separate from official PDOC acceptance',()=>{
+ assert.equal(thirdParty.classification,'THIRD_PARTY_REPORTED_PDOC_NOT_ORIGINAL_CRA_EVIDENCE');
+ assert.equal(thirdParty.cases.length,6);
+ const manifest=JSON.parse(fs.readFileSync('contracts/command-center/payroll-pdoc-validation-v1.json','utf8'));
+ assert.equal(manifest.status,'blocked_pending_official_fixtures');assert.equal(manifest.fixtures.length,0);
+});
+for(const c of thirdParty.cases)test('third-party regression '+c.id+' (not original CRA evidence)',()=>{
+ const x=rt.calculateRegularTaxShadow(input({payDate:c.payDate,frequency:'biweekly',grossCents:c.grossCents,ytd:zeroYtd(2026)}),tp(2026));
+ assert.equal(x.edition,c.edition);assert.equal(x.canFinalize,false);
+ for(const [field,expected] of Object.entries(c.expected))assert.equal(x[field],expected,c.id+' '+field);
+ assert.equal(c.grossCents-c.expected.incomeTaxCents-c.expected.cppCents-c.expected.cpp2Cents-c.expected.eiCents,c.expected.netPayCents);
+});
