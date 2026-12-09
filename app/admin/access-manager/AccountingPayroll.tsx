@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 import AccountingPayrollShadow from "./AccountingPayrollShadow";
+import AccountingPayrollOpening from "./AccountingPayrollOpening";
 type Profile={id:string;full_name:string};
 type Entry={id:string;userId:string;workDate:string;minutes:number};
 type Context={worker:{id:string;employment_kind:string;start_date:string}|null;compensation:{id:string;basis:string;annual_salary_cents:number|null;hourly_rate_cents:number|null;contract_fee_cents:number|null}|null;entries:{id:string;work_date:string;duration_minutes:number}[];rawMinutes:number;approvalStatus:"approved"|"stale"|"not_approved";approvedMinutes:number|null;approvedEntryIds:string[];grossPreviewCents:number|null};
@@ -88,6 +89,7 @@ export default function AccountingPayroll({token,language,initialPerson="",initi
  <p>Compensation basis: {context.compensation.basis} · CAD {((context.compensation.annual_salary_cents??context.compensation.hourly_rate_cents??context.compensation.contract_fee_cents??0)/100).toFixed(2)}</p>
  <p>Gross base earnings preview {context.approvalStatus==="approved"?"(approved time)":"(not approved)"}: {context.grossPreviewCents===null?"Not available":"CAD "+(context.grossPreviewCents/100).toFixed(2)}</p>
  {context.worker.employment_kind==="contractor"?<p>Contractor billing is not employee payroll. Contractor bills and tax treatment are not enabled here.</p>:context.approvalStatus!=="approved"?<p>Approve current monthly time before generating payroll drafts.</p>:<>
+ <AccountingPayrollOpening key={person+":"+payDate} token={token} language={language} person={person} payDate={payDate} onRecorded={()=>setRevision(n=>n+1)}/>
  <AccountingPayrollShadow key={person+":"+month+":"+payDate+":"+revision} token={token} language={language} person={person} month={month} payDate={payDate} kind={kind}/>
  <h4>{fa?"کسورات و سهم کارفرما":"Deductions & employer contributions"}</h4>
  <p>{fa?"ناخالص از قرارداد و کارکرد محاسبه می‌شود. کسورات CRA هنوز به منبع معتبر نیاز دارد؛ مبلغ صفر خودکار وارد نمی‌شود.":"Gross pay is calculated from agreement and approved time. CRA deductions require verified inputs; zeros are never guessed."}</p>

@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "classification": "THIRD_PARTY_REPORTED_PDOC_NOT_ORIGINAL_CRA_EVIDENCE",
+  "researchDate": "2026-12-09",
+  "assumptions": "Ontario, 26 pays/year, basic claims, standard CPP/EI, zero prior YTD. Gross for annual salary cases rounded to cents. Combined tax derived by summing published federal and Ontario values; CPA CPP2 zero assumed from gross and zero prior YTD. These are regression cases only; no original CRA PDFs or verified hashes.",
+  "sources": {
+    "wageprism": {
+      "url": "https://wageprism.com/accuracy",
+      "reportedCaptureDate": "2026-10-19"
+    },
+    "sqcpa": {
+      "url": "https://www.sqcpa.ca/en/guides/payroll-deductions-calculator"
+    }
+  },
+  "cases": [
+    {
+      "id": "ON-40000",
+      "source": "wageprism",
+      "edition": 123,
+      "annualSalaryIllustrative": 40000,
+      "payDate": "2026-10-16",
+      "grossCents": 153846,
+      "expected": {
+        "federalTaxCents": 10351,
+        "ontarioTaxCents": 6429,
+        "incomeTaxCents": 16780,
+        "cppCents": 8353,
+        "cpp2Cents": 0,
+        "eiCents": 2508,
+        "netPayCents": 126205
+      }
+    },
+    {
+      "id": "ON-60000",
+      "source": "wageprism",
+      "edition": 123,
+      "annualSalaryIllustrative": 60000,
+      "payDate": "2026-10-16",
+      "grossCents": 230769,
+      "expected": {
+        "federalTaxCents": 20532,
+        "ontarioTaxCents": 11468,
+        "incomeTaxCents": 32000,
+        "cppCents": 12930,
+        "cpp2Cents": 0,
+        "eiCents": 3762,
+        "netPayCents": 182077
+      }
+    },
+    {
+      "id": "ON-80000",
+      "source": "wageprism",
+      "edition": 123,
+      "annualSalaryIllustrative": 80000,
+      "payDate": "2026-10-16",
+      "grossCents": 307692,
+      "expected": {
+        "federalTaxCents": 35676,
+        "ontarioTaxCents": 18845,
+        "incomeTaxCents": 54521,
+        "cppCents": 17507,
+        "cpp2Cents": 0,
+        "eiCents": 5015,
+        "netPayCents": 230649
+      }
+    },
+    {
+      "id": "ON-100000",
+      "source": "wageprism",
+      "edition": 123,
+      "annualSalaryIllustrative": 100000,
+      "payDate": "2026-10-16",
+      "grossCents": 384615,
+      "expected": {
+        "federalTaxCents": 51288,
+        "ontarioTaxCents": 25923,
+        "incomeTaxCents": 77211,
+        "cppCents": 22084,
+        "cpp2Cents": 0,
+        "eiCents": 6269,
+        "netPayCents": 279051
+      }
+    },
+    {
+      "id": "ON-150000",
+      "source": "wageprism",
+      "edition": 123,
+      "annualSalaryIllustrative": 150000,
+      "payDate": "2026-10-16",
+      "grossCents": 576923,
+      "expected": {
+        "federalTaxCents": 96980,
+        "ontarioTaxCents": 55960,
+        "incomeTaxCents": 152940,
+        "cppCents": 33526,
+        "cpp2Cents": 0,
+        "eiCents": 9404,
+        "netPayCents": 381053
+      }
+    },
+    {
+      "id": "SQCPA-2500",
+      "source": "sqcpa",
+      "edition": 123,
+      "annualSalaryIllustrative": 65000,
+      "payDate": "2026-11-20",
+      "grossCents": 250000,
+      "expected": {
+        "federalTaxCents": 24258,
+        "ontarioTaxCents": 13146,
+        "incomeTaxCents": 37404,
+        "cppCents": 14074,
+        "cpp2Cents": 0,
+        "eiCents": 4075,
+        "netPayCents": 194447,
+        "employerCppCents": 14074,
+        "employerEiCents": 5705,
+        "craRemittanceCents": 75332
+      }
+    }
+  ]
+}
