@@ -3,12 +3,13 @@ import {useEffect,useRef,useState} from "react";
 type Named={id:string;name:string};
 type Local=Named&{code:string;account_class:string};
 type Draft={id:string;status:string;wave_invoice_number:string;payload:{customerId:string;productId:string;invoiceDate:string;dueDate:string;description:string;amountCents:number}};
-type WaveData={businessName:string;accounts:Named[];customers:Named[];products:Named[];invoices:{id:string;invoiceNumber:string;status:string;title:string}[];localAccounts:Local[];mappings:{account_id:string;wave_account_id:string}[];drafts:Draft[];writeEnabled:boolean};
+type WaveData={businessName:string;accounts:Named[];customers:Named[];products:Named[];invoices:{id:string;invoiceNumber:string;status:string;title:string}[];localAccounts:Local[];mappings:{account_id:string;wave_account_id:string;consolidation_reason?:string|null}[];drafts:Draft[];writeEnabled:boolean};
 const endpoint="/api/admin/access-manager/accounting/wave-sync";
 export default function AccountingWaveSync({token,language,mode}:{token:string;language:"en"|"fa";mode:"sync"|"invoices"}){
  const fa=language==="fa",t=(en:string,f:string)=>fa?f:en;
  const [data,setData]=useState<WaveData|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
- const [local,setLocal]=useState(""),[remote,setRemote]=useState("");
+ const [local,setLocal]=useState(""),[remote,setRemote]=useState(""),[reason,setReason]=useState("");
+ const reused=!!data?.mappings.some(m=>m.wave_account_id===remote);
  const [customerId,setCustomer]=useState(""),[productId,setProduct]=useState(""),[invoiceDate,setDate]=useState(""),[dueDate,setDue]=useState(""),[description,setDescription]=useState(""),[amount,setAmount]=useState(""),[noTax,setNoTax]=useState(false);
  const pending=useRef<{key:string;fingerprint:string}|null>(null),lock=useRef(false),generation=useRef(0);
  async function load(signal?:AbortSignal){
@@ -55,9 +56,10 @@ export default function AccountingWaveSync({token,language,mode}:{token:string;l
     <h4>{t("Account mapping (owner confirmation)","نگاشت حساب‌ها با تأیید مالک")}</h4>
     <p>{t("Match accounts by purpose, not just name. Existing mappings cannot be overwritten here.","حساب‌ها را بر اساس ماهیت انتخاب کنید نه فقط نام. نگاشت موجود از اینجا بازنویسی نمی‌شود.")}</p>
     <label>{t("Linkoteq account","حساب لینکوتک")} <select value={local} onChange={e=>setLocal(e.target.value)}><option value="">—</option>{data.localAccounts.filter(a=>!data.mappings.some(m=>m.account_id===a.id)).map(a=><option key={a.id} value={a.id}>{a.code} {a.name} ({a.account_class})</option>)}</select></label>
-    <label>{t("Wave account","حساب Wave")} <select value={remote} onChange={e=>setRemote(e.target.value)}><option value="">—</option>{data.accounts.filter(a=>!data.mappings.some(m=>m.wave_account_id===a.id)).map(a=><option key={a.id} value={a.id}>{a.name} ({a.id.slice(-10)})</option>)}</select></label>
-    <button type="button" disabled={busy||!local||!remote} onClick={()=>{if(window.confirm(t("Save this account mapping?","این نگاشت ذخیره شود؟")))void action({action:"map",accountId:local,waveAccountId:remote},()=>{setLocal("");setRemote("")})}}>{t("Confirm mapping","تأیید نگاشت")}</button>
-    <ul>{data.mappings.map(m=><li key={m.account_id}>{name(data.localAccounts,m.account_id)} → {name(data.accounts,m.wave_account_id)}</li>)}</ul>
+    <label>{t("Wave account","حساب Wave")} <select value={remote} onChange={e=>setRemote(e.target.value)}><option value="">—</option>{data.accounts.map(a=><option key={a.id} value={a.id}>{a.name} ({a.id.slice(-10)}) {data.mappings.some(m=>m.wave_account_id===a.id)?" — "+t("Already mapped","قبلاً نگاشت شده"):""}</option>)}</select></label>
+    {reused&&<label>{t("Consolidation reason (same revenue or expense group only)","دلیل تجمیع (فقط گروه درآمد یا هزینه همسان)")} <input value={reason} maxLength={500} onChange={e=>setReason(e.target.value)}/></label>}
+    <button type="button" disabled={busy||!local||!remote||(reused&&reason.trim().length<10)} onClick={()=>{if(window.confirm(t("Confirm account purpose and Wave mapping?","ماهیت حساب و نگاشت به Wave تأیید شود؟")))void action({action:"map",accountId:local,waveAccountId:remote,confirm:true,consolidate:reused,reason:reused?reason:""},()=>{setLocal("");setRemote("");setReason("")})}}>{t("Confirm mapping","تأیید نگاشت")}</button>
+    <ul>{data.mappings.map(m=><li key={m.account_id}>{name(data.localAccounts,m.account_id)} → {name(data.accounts,m.wave_account_id)}{m.consolidation_reason?" — "+m.consolidation_reason:""}</li>)}</ul>
     <h4>{t("Wave invoices (returned page only)","فاکتورهای Wave (فقط صفحه دریافتی)")}</h4>
     <ul>{data.invoices.map(i=><li key={i.id}>#{i.invoiceNumber} · {i.status} · {i.title}</li>)}</ul>
     <p>{t("Journal, expense and payroll export remain disabled until their supported Wave operations and reconciliation are verified.","انتقال سند حسابداری، هزینه و حقوق تا تأیید عملیات API و تطبیق غیرفعال است.")}</p>

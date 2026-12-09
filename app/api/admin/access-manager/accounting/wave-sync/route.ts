@@ -12,7 +12,7 @@ export async function GET(req:NextRequest){
   const {db,user}=await requireAccountingOwner(req.headers.get("authorization"));
   const wave=await readLinkoteqWave();
   const local=await db.from("accounting_accounts").select("id,code,name,account_class").eq("is_active",true).eq("is_postable",true).order("code");
-  const mapping=await db.from("accounting_wave_mappings").select("account_id,wave_account_id,verified_at").eq("wave_business_id",LINKOTEQ_WAVE_BUSINESS_ID);
+  const mapping=await db.from("accounting_wave_mappings").select("account_id,wave_account_id,verified_at,consolidation_reason").eq("wave_business_id",LINKOTEQ_WAVE_BUSINESS_ID);
   const drafts=await db.from(table).select("*").eq("created_by",user.id).order("created_at",{ascending:false}).limit(100);
   if(local.error||mapping.error||drafts.error)return json({error:"wave_local_storage_unavailable"},503);
   return json({...wave,localAccounts:local.data,mappings:mapping.data,drafts:drafts.data,writeEnabled:enabled(),invoiceCoverage:"returned_page_only"});
@@ -27,13 +27,15 @@ export async function POST(req:NextRequest){
    if(!uuid.test(b.accountId??"")||typeof b.waveAccountId!=="string")return json({error:"invalid_mapping"},400);
    const wave=await readLinkoteqWave();
    if(!wave.accounts.some((a:any)=>a.id===b.waveAccountId))return json({error:"wave_account_not_verified"},400);
-   const local=await db.from("accounting_accounts").select("id").eq("id",b.accountId).eq("is_active",true).eq("is_postable",true).maybeSingle();
-   if(local.error||!local.data)return json({error:"local_account_not_verified"},400);
-   const existing=await db.from("accounting_wave_mappings").select("wave_account_id").eq("account_id",b.accountId).eq("wave_business_id",LINKOTEQ_WAVE_BUSINESS_ID).maybeSingle();
-   if(existing.error)return json({error:"mapping_lookup_failed"},503);
-   if(existing.data)return json({status:existing.data.wave_account_id===b.waveAccountId?"mapped":"mapping_conflict"},existing.data.wave_account_id===b.waveAccountId?200:409);
-   const r=await db.from("accounting_wave_mappings").insert({account_id:b.accountId,wave_business_id:LINKOTEQ_WAVE_BUSINESS_ID,wave_account_id:b.waveAccountId,verified_at:new Date().toISOString()});
-   return r.error?json({error:"mapping_conflict_or_unavailable"},409):json({status:"mapped"});
+   if(b.confirm!==true)return json({error:"mapping_confirmation_required"},400);
+   const reason=typeof b.reason==="string"?b.reason.trim():"";
+   if(reason.length>500)return json({error:"invalid_mapping"},400);
+   const r=await db.rpc("accounting_confirm_wave_mapping",{p_actor:user.id,p_account:b.accountId,p_wave_account:b.waveAccountId,p_consolidate:b.consolidate===true,p_reason:reason});
+   if(r.error){
+    const allowed=["invalid_mapping","local_account_not_verified","mapping_conflict","consolidation_confirmation_required","incompatible_consolidation","forbidden"];
+    return json({error:allowed.includes(r.error.message)?r.error.message:"mapping_unavailable"},r.error.message==="forbidden"?403:409);
+   }
+   return r.data==="mapped"?json({status:"mapped"}):json({error:"mapping_unavailable"},503);
   }
   if(b?.action==="draft"){
    const d=validateInvoiceDraft(b.payload);if(!d||!uuid.test(b.key??"")||b.confirmNoTax!==true)return json({error:"invalid_draft"},400);
