@@ -17,13 +17,13 @@ export const chartOfAccounts: readonly Account[] = groups.flatMap(([kind,group,a
 export type JournalLine={accountCode:string;debitCents:number;creditCents:number;projectId?:string;memo?:string};
 export type JournalDraft={date:string;description:string;currency:"CAD"|"USD";lines:JournalLine[]};
 const known=new Set(chartOfAccounts.map(a=>a.code));
-export function validateJournal(draft:JournalDraft):{debitCents:number;creditCents:number}{
+export function validateJournal(draft:JournalDraft,allowedCodes:ReadonlySet<string>=known):{debitCents:number;creditCents:number}{
  if(!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)||!draft.description.trim()||!["CAD","USD"].includes(draft.currency)||draft.lines.length<2)throw Error("invalid_journal");
  const date=new Date(draft.date+"T00:00:00Z");
  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==draft.date)throw Error("invalid_date");
  let debitCents=0,creditCents=0;
  for(const line of draft.lines){
-  if(!known.has(line.accountCode)||!Number.isSafeInteger(line.debitCents)||!Number.isSafeInteger(line.creditCents)||line.debitCents<0||line.creditCents<0||((line.debitCents>0)===(line.creditCents>0)))throw Error("invalid_line");
+  if(!allowedCodes.has(line.accountCode)||!Number.isSafeInteger(line.debitCents)||!Number.isSafeInteger(line.creditCents)||line.debitCents<0||line.creditCents<0||((line.debitCents>0)===(line.creditCents>0)))throw Error("invalid_line");
   debitCents+=line.debitCents;creditCents+=line.creditCents;
  }
  if(!Number.isSafeInteger(debitCents)||!Number.isSafeInteger(creditCents)||debitCents!==creditCents||debitCents===0)throw Error("unbalanced_journal");
