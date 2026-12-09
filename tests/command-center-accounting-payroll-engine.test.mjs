@@ -162,3 +162,11 @@ test('ledger reversal preserves original, blocks duplicate and older reversal, s
  const r=append([o,p],2,rev);assert.equal(r.state.ytd.grossCents,0);assert.equal(r.state.ytd.payCount,0);assert.equal(r.state.incomeTaxCents,0);assert.throws(()=>append([o,p,r.event],3,{...rev,id:'r2',key:'reverse-2'}),/invalid_reversal/);
  const repl=append([o,p,r.event],3,{...pay,id:'p3',key:'replacement',sourceHash:'e'.repeat(64)});assert.equal(repl.state.ytd.grossCents,600000);assert.equal(repl.state.version,4);assert.equal(repl.state.activePeriodKeys[0],'2026-01');
 });
+
+test('published 2026 bonus example allocation F5 34.33 splits 9.81 and 24.52',()=>{
+ const b=load('bonus-primitives'),a=b.allocateEnhancedCpp(Q.of(3433),100000,250000);
+ assert.equal(a.regularCents,981);assert.equal(a.nonperiodicCents,2452);assert.equal(a.regular.add(a.nonperiodic).cmp(Q.of(3433)),0);
+ const x=b.bonusAnnualization({payPeriods:52,regularNetTaxable:Q.of(100000).sub(a.regular),currentBonusNetTaxable:Q.of(250000).sub(a.nonperiodic),priorBonusNetTaxable:Q.of(150000),annualAuthorizedDeductions:Q.of(0)});
+ assert.equal(x.withBonus.sub(x.withoutBonus).cmp(Q.of(250000).sub(a.nonperiodic)),0);assert.equal(x.canFinalize,false);
+ assert.throws(()=>b.allocateEnhancedCpp(Q.of(1),0,0),/invalid_bonus_allocation/);
+});
