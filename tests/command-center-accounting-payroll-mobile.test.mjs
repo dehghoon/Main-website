@@ -9,15 +9,18 @@ const compile=p=>ts.transpileModule(fs.readFileSync(p,'utf8'),{compilerOptions:{
 const ledger={exports:{},Error};vm.runInNewContext(compile('lib/command-center/accounting/ledger.ts'),ledger);
 const id='11111111-1111-4111-8111-111111111111';
 const payload={profileId:id,month:'2026-11',payDate:'2026-11-30',kind:'full_time',annualSalaryCents:7200000,reviewed:true,reference:'Synthetic fixture',incomeTaxCents:90000,cppCents:30000,cpp2Cents:0,eiCents:10000,employerCppCents:30000,employerCpp2Cents:0,employerEiCents:14000};
-function harness({authorized=true,configured=true}={}){
- const calls=[];
- const writes=[];const db={rpc:async(name,args)=>{writes.push({name,args});return {data:id,error:null}},from:table=>{calls.push(table);const chain={select:()=>chain,eq:()=>chain,gte:()=>chain,lt:()=>chain,maybeSingle:async()=>({data:table==='payroll_workers'?(configured?{employment_kind:'full_time',classification_reviewed:true,province_of_employment:'ON',start_date:'2026-01-01',end_date:null,active:true,payroll_compensation_versions:[{effective_from:'2026-01-01',effective_to:null,basis:'annual_salary',annual_salary_cents:7200000}]}:null):{full_name:'Test Employee'},error:null}),limit:async()=>({data:[{duration_minutes:120}],count:1,error:null})};return chain;}};
+function harness({authorized=true,configured=true,approved=true,stale=false,hourly=false}={}){
+ const calls=[],writes=[];
+ const entries=[{id,work_date:'2026-11-03',duration_minutes:120}];
+ const worker={employment_kind:'full_time',classification_reviewed:true,province_of_employment:'ON',start_date:'2026-01-01',end_date:null,active:true,payroll_compensation_versions:[{effective_from:'2026-01-01',effective_to:null,basis:hourly?'hourly':'annual_salary',annual_salary_cents:hourly?null:7200000,hourly_rate_cents:hourly?2500:null}]};
+ const approval={source_snapshot:stale?[{...entries[0],duration_minutes:119}]:entries,approved_entry_ids:[id],approved_minutes:120};
+ const db={rpc:async(name,args)=>{writes.push({name,args});return {data:id,error:null}},from:table=>{calls.push(table);const chain={select:()=>chain,eq:()=>chain,gte:()=>chain,lt:()=>chain,order:()=>chain,maybeSingle:async()=>({data:table==='payroll_workers'?(configured?worker:null):table==='payroll_time_approvals'?(approved?approval:null):{full_name:'Test Employee'},error:null}),limit:async()=>({data:entries,count:entries.length,error:null})};return chain;}};
  const exports={};vm.runInNewContext(compile('app/api/admin/access-manager/accounting/payroll-draft/route.ts'),{exports,Error,Promise,Uint8Array,require:n=>n==='next/server'?{NextResponse:Response}:n==='pdf-lib'?pdf:n==='node:crypto'?crypto:n.endsWith('/accounting/server')?{accountingHeaders:{'Cache-Control':'private, no-store'},requireAccountingOwner:async()=>{if(!authorized)throw Error('forbidden');return {db,user:{id}}}}:n.endsWith('/ledger')?ledger.exports:{commandCenterError:()=>({status:403,error:'forbidden'})}});
  return {calls,writes,post:b=>exports.POST(new Request('https://example.test',{method:'POST',body:JSON.stringify(b)}))};
 }
 test('payroll draft creates a real PDF with synthetic reviewed inputs; no write APIs invoked',async()=>{
  const h=harness(),r=await h.post(payload);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'application/pdf');assert.match(r.headers.get('content-disposition'),/draft/);
- const bytes=new Uint8Array(await r.arrayBuffer());assert.equal(Buffer.from(bytes.slice(0,5)).toString(),'%PDF-');assert.equal((await pdf.PDFDocument.load(bytes)).getPageCount(),1);assert.deepEqual(h.calls,['profiles','time_entries','payroll_workers']);
+ const bytes=new Uint8Array(await r.arrayBuffer());assert.equal(Buffer.from(bytes.slice(0,5)).toString(),'%PDF-');assert.equal((await pdf.PDFDocument.load(bytes)).getPageCount(),1);assert.deepEqual(h.calls,['profiles','time_entries','payroll_workers','payroll_time_approvals']);
 });
 test('payroll rejects employee impersonation, contractors and unreviewed or missing deductions',async()=>{
  const deny=harness({authorized:false});assert.equal((await deny.post(payload)).status,403);assert.equal(deny.calls.length,0);
@@ -33,3 +36,6 @@ test('mobile workspace uses grid navigation and visible actions',()=>{
 test('PDF refuses missing or altered compensation agreement',async()=>{assert.equal((await harness({configured:false}).post(payload)).status,409);assert.equal((await harness().post({...payload,annualSalaryCents:7200001})).status,409);});
 
 test('payroll journal draft is balanced and uses a stable employee-month key',async()=>{const h=harness();const a=await h.post({...payload,action:'save_journal'}),b=await h.post({...payload,action:'save_journal'});assert.equal(a.status,201);assert.equal(b.status,201);assert.equal(h.writes[0].name,'accounting_save_journal_draft');assert.equal(h.writes[0].args.p_key,h.writes[1].args.p_key);const l=h.writes[0].args.p_lines;assert.equal(l.reduce((n,x)=>n+x.debit,0),l.reduce((n,x)=>n+x.credit,0));assert.equal((await a.json()).posted,false);});
+
+test('unapproved or stale monthly time blocks PDF and journal',async()=>{for(const options of [{approved:false},{stale:true}]){const h=harness(options);assert.equal((await h.post({...payload,action:'save_journal'})).status,409);assert.equal(h.writes.length,0);}});
+test('hourly base earnings use approved minutes and stored hourly rate',async()=>{const h=harness({hourly:true});const b={...payload,basis:'hourly',annualSalaryCents:undefined,incomeTaxCents:0,cppCents:0,cpp2Cents:0,eiCents:0,employerCppCents:0,employerCpp2Cents:0,employerEiCents:0};const res=await h.post({...b,action:'save_journal'});assert.equal(res.status,201);assert.equal(h.writes[0].args.p_lines.reduce((n,l)=>n+l.debit,0),5000);});
