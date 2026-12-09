@@ -16,11 +16,17 @@ export async function POST(request:NextRequest){
   const payDate=new Date(b.payDate+"T00:00:00Z");if(!Number.isFinite(payDate.getTime())||payDate.toISOString().slice(0,10)!==b.payDate||b.payDate<b.month+"-01")return json({error:"invalid_pay_date"},400);
   const fields=["incomeTaxCents","cppCents","cpp2Cents","eiCents","employerCppCents","employerCpp2Cents","employerEiCents"];
   if(fields.some(k=>!integer(b[k])))return json({error:"deductions_required"},400);
-  const [person,time]=await Promise.all([
+  const [person,time,worker]=await Promise.all([
    db.from("profiles").select("id,full_name").eq("id",b.profileId).maybeSingle(),
-   db.from("time_entries").select("duration_minutes",{count:"exact"}).eq("user_id",b.profileId).gte("work_date",b.month+"-01").lt("work_date",new Date(Date.UTC(Number(b.month.slice(0,4)),Number(b.month.slice(5,7)),1)).toISOString().slice(0,10)).limit(1000)
+   db.from("time_entries").select("duration_minutes",{count:"exact"}).eq("user_id",b.profileId).gte("work_date",b.month+"-01").lt("work_date",new Date(Date.UTC(Number(b.month.slice(0,4)),Number(b.month.slice(5,7)),1)).toISOString().slice(0,10)).limit(1000),
+   db.from("payroll_workers").select("employment_kind,classification_reviewed,province_of_employment,start_date,end_date,active,payroll_compensation_versions(effective_from,effective_to,basis,annual_salary_cents)").eq("profile_id",b.profileId).maybeSingle()
   ]);
   if(person.error||time.error||!person.data||!time.data||time.count!==time.data.length||time.data.some(t=>!Number.isSafeInteger(t.duration_minutes)||t.duration_minutes<0))throw Error("payroll_source_unavailable");
+  if(worker.error)throw Error("payroll_agreement_unavailable");
+  const start=b.month+"-01",end=new Date(Date.UTC(Number(b.month.slice(0,4)),Number(b.month.slice(5,7)),0)).toISOString().slice(0,10);
+  const w=worker.data;
+  const agreements=w?.payroll_compensation_versions.filter(x=>x.effective_from<=start&&(!x.effective_to||x.effective_to>=end))??[];
+  if(!w||!w.active||!w.classification_reviewed||w.province_of_employment!=="ON"||w.employment_kind!==b.kind||w.start_date>start||(w.end_date&&w.end_date<end)||agreements.length!==1||agreements[0].basis!=="annual_salary"||agreements[0].annual_salary_cents!==b.annualSalaryCents)return json({error:"saved_agreement_required"},409);
   const minutes=time.data.reduce((n,t)=>n+t.duration_minutes,0);
   let result:ReturnType<typeof buildEmployeePayrollDraft>;
   try{result=buildEmployeePayrollDraft({kind:b.kind,grossCents:monthlySalaryGross(b.annualSalaryCents),date:b.payDate,direct:false,deductions:{incomeTaxCents:b.incomeTaxCents,cppCents:b.cppCents,cpp2Cents:b.cpp2Cents,eiCents:b.eiCents,employerCppCents:b.employerCppCents,employerCpp2Cents:b.employerCpp2Cents,employerEiCents:b.employerEiCents,source:"CRA_PDOC",taxYear:payDate.getUTCFullYear(),reference:b.reference}})}catch{return json({error:"invalid_payroll_amounts"},400)}
