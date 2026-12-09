@@ -4,6 +4,7 @@
   "status": "blocked_pending_official_fixtures",
   "source": "https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/payroll-deductions-online-calculator.html",
   "requiredEditions": [
+    122,
     123,
     124
   ],
@@ -25,5 +26,26 @@
     "midyear_employment"
   ],
   "fixtures": [],
-  "notes": "No PDOC output has been independently captured in this session. Synthetic arithmetic tests are deliberately not official acceptance fixtures. A future validated release must capture and compare official results and complete the applicable scope; never change the status solely because unit tests pass."
+  "notes": "Published component examples and separately computed Python Fraction candidate tests are not PDOC results. Independent PDOC fixtures remain empty. Do not enable statutory issuance.",
+  "publishedComponentExamples": [
+    {
+      "edition": 124,
+      "source": "T4127 124 CPP2 example as transcribed in supplemental research",
+      "verification": "PUBLISHED_COMPONENT_OUTPUT_INPUT_PARTLY_INFERRED",
+      "expected": {
+        "cppCents": 1302,
+        "cpp2Cents": 12400,
+        "f5Cents": 12626
+      }
+    },
+    {
+      "edition": 124,
+      "source": "T4127 124 PM=9 example as transcribed in supplemental research",
+      "verification": "PUBLISHED_COMPONENT_OUTPUT_INPUT_PARTLY_INFERRED",
+      "expected": {
+        "cpp2Cents": 10200,
+        "f5Cents": 10200
+      }
+    }
+  ]
 }

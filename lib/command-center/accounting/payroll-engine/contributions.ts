@@ -1,5 +1,6 @@
 import {addMoney,requireCents,multiplyRate,roundRatio,safeNumber} from "./money";
 import {selectContributionRates,validDate,type ContributionRateSet} from "./rates";
+import {calculateCppFormula} from "./cpp-formula";
 export type Frequency="weekly"|"weekly53"|"biweekly"|"biweekly27"|"semimonthly"|"monthly";
 const periods:Record<Frequency,number>={weekly:52,weekly53:53,biweekly:26,biweekly27:27,semimonthly:24,monthly:12};
 export function payPeriods(f:Frequency){if(!Object.prototype.hasOwnProperty.call(periods,f))throw Error("unsupported_frequency");return periods[f];}
@@ -41,13 +42,9 @@ export function calculateRegularContributionShadow(i:ShadowInput){
  validateYtd(y,r,i.payDate,p);
  if(i.cppStatus==="exempt"&&(y.pensionableCents||y.cppCents||y.cpp2Cents)||i.eiStatus==="exempt"&&(y.insurableCents||y.eiCents||y.employerEiCents))throw Error("eligibility_changed_or_history_inconsistent");
  const pensionable=i.cppStatus==="subject"?gross:0,insurable=i.eiStatus==="subject"?gross:0;
- // CRA period exemption truncates to cents, not nearest-cent rounding.
- const exemption=Math.floor(r.basicExemption/p);
- const cpp=Math.min(r.cppMax-y.cppCents,multiplyRate(Math.max(0,pensionable-exemption),r.cppBasePpm+r.cppAdditionalPpm));
- // CPP2 applies only to the portion of THIS pay crossing the annual second band.
- const band=(earnings:number)=>Math.max(0,Math.min(earnings,r.yampe)-r.ympe);
+ // T4127 W=max(prior pensionable earnings, prorated YMPE); cap is contribution-based.
+ const {cppCents:cpp,cpp2Cents:cpp2,periodExemptionCents:exemption}=calculateCppFormula(r,p,i.cppStatus==="subject"?12:0,pensionable,y.pensionableCents,y.cppCents,y.cpp2Cents);
  const cumulative=addMoney(y.pensionableCents,pensionable);
- const cpp2=Math.min(r.cpp2Max-y.cpp2Cents,multiplyRate(band(cumulative)-band(y.pensionableCents),r.cpp2Ppm));
  const ei=Math.min(r.eiMax-y.eiCents,multiplyRate(insurable,r.eiPpm));
  const employerEi=Math.min(r.employerEiMax-y.employerEiCents,safeNumber(roundRatio(BigInt(ei)*BigInt(14),BigInt(10))));
  const employerCpp=cpp,employerCpp2=cpp2;

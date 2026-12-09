@@ -1,25 +1,15 @@
-# Ontario payroll engine — staged shadow implementation
+# Ontario payroll engine — research-based validation preview
 
-## Source and scope
-This implementation is based on the saved Linkoteq Deep Research report, 2026-12-09, specifically T4127 editions 123 (July 2026) and 124 (January 2027). CRA source links are attached to rate sets in rates.ts. The report includes contribution rates and caps and truncated period CPP exemptions. It does not contain the complete official federal/provincial bracket constants, annualization factors, TD1 tables, Ontario health premium/reduction schedules or independently captured PDOC output. Direct web verification is unavailable in the current session.
+## Implemented scope
+T4127 editions 122 (Jan 2026), 123 (Jul 2026), 124 (Jan 2027), based on the supplemental Deep Research report dated 2026-12-09. Official source URLs are in rates.ts. 2027 is intentionally capped at June 30 pending mid-year review. All calculations use exact rational cents/BigInt for intermediate tax and half-up rounding for final money; period CPP exemption is truncated. Standard CPP, CPP2 and EI; 52/53, 26/27, 24 and 12 pay periods at engine level; monthly approved salary/hourly time in Command Center. CPP formula accepts an explicit PM for isolated partial-year arithmetic tests, but the end-to-end UI still excludes partial-year eligibility, changes in eligibility, bonus/retro, taxable benefits, claim code E, unusual deductions and reduced employer EI. No automatic TD1 claims: basic-only or explicit reviewed federal/provincial totals, dependent counts and additional withholding. Annualized ordinary Option 1 tax includes enhanced CPP deduction, capped CPP base/EI credits, federal BPA phase-out, CEA, Ontario brackets, surtax, reduction and OHP. No assumption that all special tax formulas are supported.
 
-- No external dependencies, no bank integration, no AI calls, no secrets.
-- Only ordinary regular cash earnings, Ontario, unchanged full-year contribution eligibility, standard employer EI, explicit year-to-date history.
-- Select rate by **pay date**, not work month. 2027 set expires conservatively June 30 pending mid-year CRA review.
-- All monetary operations use integer cents or scaled BigInt. CPP exemption truncated to cents. Contributions rounded half-up, capped using YTD.
-- CPP2 uses the portion of the current pay within the YMPE–YAMPE band.
-- Owner/employee EI exemption is explicit, never inferred from job title.
-- Tax primitives accept supplied parameters and preserve scaled sub-cent precision. They are building blocks, NOT a completed T4127 withholding engine. No fabricated tax constants or default claims are shipped.
-- Shadow result always returns null income tax/net/remittance and canFinalize=false. Existing owner-reviewed PDOC workflow remains authoritative.
-- YTD is explicit, caller-supplied **for preview only**; nextYtd is an output, not a finalized ledger write.
-- Do not use a shadow result to issue a statutory statement, post an accounting entry, update live YTD, transfer to Wave, or pay CRA.
+The owner-only preview returns either contributions or a regular-pay income-tax/net-pay/remittance estimate with trace and canFinalize=false. The existing independently reviewed manual PDOC draft workflow remains separate; no preview values are auto-filled or saved. No bank connection, CRA/Wave write or production migration.
 
-## Release gates
-1. Acquire complete official T4127 tables and formula text for each effective date; record source and hash. Verify every parameter and special rounding operation.
-2. Implement full annualization and credit formulas, including TD1/TD1ON components, CPP base credit/additional deduction, EI, Ontario tax/surtax/reduction/OHP, bonus/retro, special earnings and unsupported-case guards.
-3. Independent PDOC golden fixtures captured from the official calculator with pay date, profile, YTD and expected results. No scraper dependency and no synthetic cases labeled official. Test penny-level results including thresholds, 2026/2027 rollover, EI exemption, all supported periods, midyear employment and special cases before expanding scope.
-4. Persist private authoritative YTD events and rate snapshots, opening balances verified against existing pay records, transaction-locked finalization, immutable adjustments and reversal, RLS/role checks. Shadow preview never changes balances.
-5. Integrate approved calculations with private payslip, balanced payroll accrual, CRA remittance draft and reconciliation. No bank or CRA direct payment, no unsupported Wave journal mutation.
-6. Review employee tax/employment profiles and official remitter status before production use.
-
-The tests included with this PR validate arithmetic, guardrails and synthetic cases. They do NOT establish legal or PDOC equivalence. The owner-only existing payroll-draft route accepts shadow_calculate using server-verified compensation and current approved time. The UI displays the separate preview, never writes history or copies deductions into the manual PDOC path. The official fixture manifest is contracts/command-center/payroll-pdoc-validation-v1.json; it intentionally contains zero official cases. Existing PR #123 is the stacked base; no production migration or release is requested by this change.
+## Validation and remaining production gates
+- Supplemental report provides rates and two published CPP/CPP2/F5 component examples, with some prior inputs inferred from remaining caps. These are tested and labeled accordingly.
+- Six candidate outputs are independently recalculated with Python Fraction using the same report, not an external CRA calculator. Exact arithmetic consistency is not legal validation.
+- Official PDOC fixture manifest remains empty; obtain independent PDOC results for every supported year/profile/cap/threshold case, and verify source excerpts and rounding interpretation. Do not treat tests as CRA certification.
+- Standalone 2027 TD1 and TD1ON availability still needs confirmation. Keep reviewed year-specific inputs; no silent default.
+- Full bonus/retro, partial eligibility rules, other deductions and exempt claim profiles need separate T4127 treatment and tests.
+- ytd-ledger.ts implements pure append-only event replay, explicit opening, stale version, idempotency, active-period duplicate and last-pay-only reversal checks. It does NOT persist live data or establish that caller-supplied opening evidence is authentic. A private database adapter must bind employee/owner, verified evidence, immutable source hashes, and transactional employee/year lock; recompute inputs on finalize. Do not enable write endpoint before that integration and independent PDOC acceptance. For older corrections, reverse/replay all later active pays.
+- Finalization, actual authoritative persisted YTD, payroll issuance, remittance and Wave reconciliation remain blocked. Existing manual workflow is unchanged. No deployment/merge requested.

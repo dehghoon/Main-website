@@ -39,8 +39,8 @@ test('CPP2 spans only the current pay inside the second band; both endpoints and
  const a=calc(input({ytd:y,grossCents:100000}));assert.equal(a.cpp2Cents,1600);assert.equal(a.cppCents,3045);assert.equal(a.eiCents,0);assert.equal(a.nextYtd.cpp2Cents,1600);
  const b=calc(input({ytd:a.nextYtd,payDate:'2026-08-31',grossCents:2000000}));assert.equal(b.cppCents,0);assert.equal(b.cpp2Cents,40000);assert.equal(b.nextYtd.cpp2Cents,41600);
  const c=calc(input({ytd:b.nextYtd,payDate:'2026-09-30'}));assert.equal(c.cpp2Cents,0);
- for(const [prior,gross,expected] of [[7459999,1,0],[7460000,25,1],[8499975,25,1],[8500000,100,0]]){
- const y2={...y,grossCents:prior,pensionableCents:prior,insurableCents:0,eiCents:0,employerEiCents:0,cppCents:423045,employerCppCents:423045};
+ for(const [prior,gross,expected,priorCpp2] of [[7459999,1,0,0],[7460000,25,1,0],[8499975,25,1,41599],[8500000,100,0,41600]]){
+ const y2={...y,grossCents:prior,pensionableCents:prior,insurableCents:0,eiCents:0,employerEiCents:0,cppCents:423045,employerCppCents:423045,cpp2Cents:priorCpp2,employerCpp2Cents:priorCpp2};
  assert.equal(calc(input({ytd:y2,grossCents:gross})).cpp2Cents,expected);
  }
 });
@@ -90,7 +90,7 @@ test('synthetic annual projection combines TD1 credit, CPP/EI credits, Ontario a
  assert.equal(r.federal,8700n*1000000n);assert.equal(r.ontario,4400n*1000000n);assert.equal(r.total,13100n*1000000n);
 });
 
-test('official acceptance is explicitly blocked, separate from synthetic tests',()=>{const m=JSON.parse(fs.readFileSync('contracts/command-center/payroll-pdoc-validation-v1.json','utf8'));assert.deepEqual(m.requiredEditions,[123,124]);assert.equal(m.status,'blocked_pending_official_fixtures');assert.equal(m.fixtures.length,0);assert.ok(m.requiredCaseFamilies.includes('income_tax_low_mid_high'));assert.equal(calc(input()).canFinalize,false);});
+test('official acceptance is explicitly blocked, separate from synthetic tests',()=>{const m=JSON.parse(fs.readFileSync('contracts/command-center/payroll-pdoc-validation-v1.json','utf8'));assert.deepEqual(m.requiredEditions,[122,123,124]);assert.equal(m.status,'blocked_pending_official_fixtures');assert.equal(m.fixtures.length,0);assert.ok(m.requiredCaseFamilies.includes('income_tax_low_mid_high'));assert.equal(calc(input()).canFinalize,false);});
 
 const rt=load('regular-tax'),{Q}=load('rational'),tr=load('tax-rates').TAX_RATES;
 const tp=(year=2026,overrides={})=>({year,reviewed:true,ordinaryOption1Only:true,reference:'synthetic reviewed claim',federalMode:'basic',federalClaimCents:0,ontarioMode:'basic',ontarioClaimCents:0,disabledDependants:0,dependantsUnder19:0,additionalTaxCents:0,...overrides});
@@ -104,11 +104,16 @@ test('Ontario premium exact piecewise bands at and around statutory boundaries',
   assert.ok(rt.ontarioPremium(Q.of(income-1)).cmp(rt.ontarioPremium(Q.of(income)))<=0);assert.ok(rt.ontarioPremium(Q.of(income+1)).cmp(rt.ontarioPremium(Q.of(income)))>=0);
  }
 });
-test('published T4127 124 CPP2 example: C=13.02, C2=124.00, F5=126.26; prior C inferred from official remaining cap',()=>{
- const y={...zeroYtd(2027),payCount:18,lastPayDate:'2027-09-15',grossCents:7560000,pensionableCents:7560000,insurableCents:7560000,cppCents:419598,employerCppCents:419598,eiCents:116112,employerEiCents:162557};
- // Rate set conservatively stops in June: evaluate example using synthetic earlier dates with the same annual rules.
- const x=calc(input({payDate:'2027-06-30',frequency:'semimonthly',grossCents:420000,ytd:{...y,lastPayDate:'2027-06-15'}}));
+test('T4127 124 published CPP2 component example; prior C inferred from published remaining cap',()=>{
+ const {calculateCppFormula}=load('cpp-formula'),r=rates('2027-01-01');
+ const x=calculateCppFormula(r,24,12,420000,7560000,419598,0);
  assert.equal(x.cppCents,1302);assert.equal(x.cpp2Cents,12400);assert.equal(rt.enhancedCpp(x.cppCents,x.cpp2Cents,47500,10000).cents(),12626);
+});
+test('T4127 124 published partial-year CPP2 component example (PM=9); no automatic eligibility decision',()=>{
+ const {calculateCppFormula}=load('cpp-formula'),r=rates('2027-01-01');
+ const x=calculateCppFormula(r,24,9,420000,6300000,315675,21900);
+ assert.equal(x.cppCents,0);assert.equal(x.cpp2Cents,10200);assert.equal(rt.enhancedCpp(x.cppCents,x.cpp2Cents,47500,10000).cents(),10200);
+ assert.throws(()=>calculateCppFormula(r,24,9,420000,6300000,315676,21900),/invalid_cpp_history/);
 });
 test('ordinary Option 1 shadow candidate cases use explicit TD1 and balance cents',()=>{
  for(const [year,day,gross] of [[2026,'2026-01-31',600000],[2026,'2026-07-31',1250000],[2027,'2027-01-31',1250000],[2027,'2027-01-31',600000],[2026,'2026-07-31',10000]]){
@@ -132,4 +137,28 @@ test('tax profile invalid, ambiguous and unsupported fail closed',()=>{
 test('cap-reaching or later periods retain annual base CPP and EI credits',()=>{
  const y={...zeroYtd(2026),payCount:6,lastPayDate:'2026-06-30',grossCents:7500000,pensionableCents:7500000,insurableCents:7500000,cppCents:423045,employerCppCents:423045,eiCents:112307,employerEiCents:157230,cpp2Cents:1600,employerCpp2Cents:1600};
  const x=rt.calculateRegularTaxShadow(input({ytd:y}),tp());assert.equal(x.cppCents,0);assert.equal(x.eiCents,0);assert.equal(x.trace.annualBaseCppCreditCents.numerator,'351945');assert.equal(x.trace.annualEiCreditCents.numerator,'112307');
+});
+
+test('independent Python Fraction implementation of the same T4127 formula report: candidate values, not PDOC fixtures',()=>{
+ for(const [year,gross,cpp,ei,fed,on,total,net,remit] of [[2026,600000,33965,9780,63918,33595,97514,458741,188916],[2026,1250000,72640,20375,210123,121247,331370,825615,525550],[2026,10000,0,163,0,0,0,9837,391],[2027,600000,32823,9840,62665,33139,95804,461533,185066],[2027,1250000,70198,20500,207359,119201,326560,832742,516156],[2027,10000,0,164,0,0,0,9836,394]]){
+ const x=rt.calculateRegularTaxShadow(input({payDate:year+'-01-31',grossCents:gross,ytd:zeroYtd(year)}),tp(year));
+ assert.deepEqual([x.cppCents,x.eiCents,x.federalTaxCents,x.ontarioTaxCents,x.incomeTaxCents,x.netPayCents,x.craRemittanceCents],[cpp,ei,fed,on,total,net,remit]);
+ }
+});
+const yl=load('ytd-ledger');
+const opening={id:'open',workerId:'synthetic-worker',year:2026,key:'opening-2026',sourceHash:'a'.repeat(64),payDate:'2026-01-01',kind:'OPENING',periodKey:null,reversalOf:null,payCount:0,amounts:{grossCents:0,pensionableCents:0,insurableCents:0,cppCents:0,cpp2Cents:0,eiCents:0,employerCppCents:0,employerCpp2Cents:0,employerEiCents:0,incomeTaxCents:0}};
+const pay={...opening,id:'p1',key:'pay-1',sourceHash:'b'.repeat(64),payDate:'2026-01-31',kind:'PAY',periodKey:'2026-01',payCount:1,amounts:{grossCents:600000,pensionableCents:600000,insurableCents:600000,cppCents:33965,cpp2Cents:0,eiCents:9780,employerCppCents:33965,employerCpp2Cents:0,employerEiCents:13692,incomeTaxCents:97514}};
+const append=(events,version,event)=>yl.planLedgerAppend('synthetic-worker',2026,events,version,event);
+test('ledger requires explicit reviewed opening, optimistic version, unique idempotency and active period',()=>{
+ assert.throws(()=>append([],0,pay),/duplicate_or_out_of_order/);
+ const o=append([],0,opening),p=append([o.event],1,pay);assert.equal(p.state.ytd.grossCents,600000);assert.equal(p.state.incomeTaxCents,97514);assert.equal(p.state.version,2);
+ const events=[o.event,p.event],before=JSON.stringify(events);assert.equal(append(events,1,pay).replayed,true);assert.throws(()=>append(events,1,{...pay,key:'pay-2',id:'p2'}),/stale_ytd/);assert.throws(()=>append(events,2,{...pay,key:'pay-2',id:'p2'}),/duplicate_or_out_of_order/);assert.throws(()=>append(events,2,{...pay,sourceHash:'c'.repeat(64)}),/idempotency_conflict/);assert.equal(JSON.stringify(events),before);
+});
+test('ledger reversal preserves original, blocks duplicate and older reversal, supports corrected replacement',()=>{
+ const o=append([],0,opening).event,p=append([o],1,pay).event;
+ const p2=append([o,p],2,{...pay,id:'p2',key:'pay-2',payDate:'2026-02-28',periodKey:'2026-02'}).event;
+ const rev={...pay,id:'r1',key:'reverse-1',kind:'REVERSAL',reversalOf:'p1',sourceHash:'d'.repeat(64)};
+ assert.throws(()=>append([o,p,p2],3,rev),/invalid_reversal/);
+ const r=append([o,p],2,rev);assert.equal(r.state.ytd.grossCents,0);assert.equal(r.state.ytd.payCount,0);assert.equal(r.state.incomeTaxCents,0);assert.throws(()=>append([o,p,r.event],3,{...rev,id:'r2',key:'reverse-2'}),/invalid_reversal/);
+ const repl=append([o,p,r.event],3,{...pay,id:'p3',key:'replacement',sourceHash:'e'.repeat(64)});assert.equal(repl.state.ytd.grossCents,600000);assert.equal(repl.state.version,4);assert.equal(repl.state.activePeriodKeys[0],'2026-01');
 });
