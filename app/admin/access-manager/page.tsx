@@ -197,7 +197,7 @@ export default function AccessManager() {
   finally{setGrantBusy(false);}
  }
  async function loadTimesheet() {
-  if(!token)return;setTimesheetMessage("");
+  if(!token)return;setTimesheetMessage("");setTimesheetProfiles([]);
   try {const r=await fetch("/api/admin/access-manager/timesheet",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
    if(!r.ok)throw new Error("Timesheet role inspection unavailable ("+r.status+").");
    const body=await r.json();setTimesheetProfiles(body.profiles??[]);
