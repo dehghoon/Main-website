@@ -21,7 +21,7 @@ export async function GET(request:NextRequest){
   if(w.error||t.error||!t.data||t.count!==t.data.length||t.data.some(x=>!Number.isSafeInteger(x.duration_minutes)||x.duration_minutes<0))throw Error("payroll_context_unavailable");
   const minutes=t.data.reduce((n,x)=>n+x.duration_minutes,0);
   if(!w.data)return json({worker:null,compensation:null,entries:t.data,rawMinutes:minutes,approvalStatus:"not_approved",grossPreviewCents:null});
-  const worker=w.data,versions=worker.payroll_compensation_versions.filter(x=>x.effective_from<=start&&(!x.effective_to||x.effective_to>=end));
+  const worker=w.data,versions=worker.payroll_compensation_versions.filter((x:{effective_from:string;effective_to:string|null})=>x.effective_from<=start&&(!x.effective_to||x.effective_to>=end));
   const comp=versions.length===1&&worker.active&&worker.classification_reviewed&&worker.province_of_employment==="ON"&&worker.start_date<=start&&(!worker.end_date||worker.end_date>=end)?versions[0]:null;
   let grossPreviewCents:number|null=null;
   if(comp&&comp.basis==="annual_salary"&&Number.isSafeInteger(comp.annual_salary_cents)&&comp.annual_salary_cents>0)grossPreviewCents=monthlySalaryGross(comp.annual_salary_cents);
