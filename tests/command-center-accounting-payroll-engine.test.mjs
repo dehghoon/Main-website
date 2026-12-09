@@ -18,7 +18,7 @@ function input(overrides={}){
 }
 test('research-transcribed rate data: both year caps and effective pay-date boundaries',()=>{
  assert.equal(rates('2026-12-31').edition,123);assert.equal(rates('2027-01-01').edition,124);
- assert.throws(()=>rates('2026-06-30'),/rate_set_unavailable/);assert.throws(()=>rates('2027-07-01'),/rate_set_unavailable/);assert.throws(()=>rates('2027-02-30'),/invalid_pay_date/);
+ assert.equal(rates('2026-06-30').edition,122);assert.equal(rates('2026-01-01').edition,122);assert.throws(()=>rates('2025-12-31'),/rate_set_unavailable/);assert.throws(()=>rates('2027-07-01'),/rate_set_unavailable/);assert.throws(()=>rates('2027-02-30'),/invalid_pay_date/);
  for(const r of sets){assert.equal(m.multiplyRate(r.ympe-r.basicExemption,r.cppBasePpm+r.cppAdditionalPpm),r.cppMax);assert.equal(m.multiplyRate(r.yampe-r.ympe,r.cpp2Ppm),r.cpp2Max);assert.equal(m.multiplyRate(r.eiInsurableMax,r.eiPpm),r.eiMax);assert.equal(Number(m.roundRatio(BigInt(r.eiMax)*14n,10n)),r.employerEiMax)}
 });
 test('regular $12,500 synthetic calculation 2026 and 2027, cents and no unvalidated tax or finalization',()=>{
@@ -27,7 +27,7 @@ test('regular $12,500 synthetic calculation 2026 and 2027, cents and no unvalida
  for(const x of [a,b]){assert.equal(x.incomeTaxCents,null);assert.equal(x.netPayCents,null);assert.equal(x.craRemittanceCents,null);assert.equal(x.canFinalize,false);assert.equal(x.status,'shadow_only');}
 });
 test('CRA period exemptions are truncated across regular frequencies',()=>{
- for(const [frequency,expected] of [['weekly',6730],['biweekly',13461],['semimonthly',14583],['monthly',29166]])assert.equal(calc(input({frequency})).periodExemptionCents,expected);
+ for(const [frequency,expected] of [['weekly',6730],['weekly53',6603],['biweekly',13461],['biweekly27',12962],['semimonthly',14583],['monthly',29166]])assert.equal(calc(input({frequency})).periodExemptionCents,expected);
 });
 test('low earnings, exact CPP exemption and cent thresholds',()=>{
  for(const gross of [1,29165,29166,29167])assert.equal(calc(input({grossCents:gross})).cppCents,0);
@@ -91,3 +91,45 @@ test('synthetic annual projection combines TD1 credit, CPP/EI credits, Ontario a
 });
 
 test('official acceptance is explicitly blocked, separate from synthetic tests',()=>{const m=JSON.parse(fs.readFileSync('contracts/command-center/payroll-pdoc-validation-v1.json','utf8'));assert.deepEqual(m.requiredEditions,[123,124]);assert.equal(m.status,'blocked_pending_official_fixtures');assert.equal(m.fixtures.length,0);assert.ok(m.requiredCaseFamilies.includes('income_tax_low_mid_high'));assert.equal(calc(input()).canFinalize,false);});
+
+const rt=load('regular-tax'),{Q}=load('rational'),tr=load('tax-rates').TAX_RATES;
+const tp=(year=2026,overrides={})=>({year,reviewed:true,ordinaryOption1Only:true,reference:'synthetic reviewed claim',federalMode:'basic',federalClaimCents:0,ontarioMode:'basic',ontarioClaimCents:0,disabledDependants:0,dependantsUnder19:0,additionalTaxCents:0,...overrides});
+test('T4127 indexed tax data, exact BPA phase-out and boundaries',()=>{
+ for(const yr of [2026,2027]){const t=tr[yr];assert.equal(rt.basicPersonalAmount(Q.of(t.bpaFrom),t).cents(),t.bpaMax);assert.equal(rt.basicPersonalAmount(Q.of(t.bpaTo),t).cents(),t.bpaMin);const mid=Q.of(t.bpaFrom).add(Q.of(t.bpaTo)).mul(1,2);assert.equal(rt.basicPersonalAmount(mid,t).cents(),Math.round((t.bpaMax+t.bpaMin)/2));}
+ assert.equal(tr[2026].federal[1][0],5852300);assert.equal(tr[2027].ontario[1][0],5502300);
+});
+test('Ontario premium exact piecewise bands at and around statutory boundaries',()=>{
+ for(const [income,cents] of [[2000000,0],[2500000,30000],[3600000,30000],[3850000,45000],[4800000,45000],[4860000,60000],[7200000,60000],[7260000,75000],[20000000,75000],[20060000,90000]]){
+  assert.equal(rt.ontarioPremium(Q.of(income)).cents(),cents);
+  assert.ok(rt.ontarioPremium(Q.of(income-1)).cmp(rt.ontarioPremium(Q.of(income)))<=0);assert.ok(rt.ontarioPremium(Q.of(income+1)).cmp(rt.ontarioPremium(Q.of(income)))>=0);
+ }
+});
+test('published T4127 124 CPP2 example: C=13.02, C2=124.00, F5=126.26; prior C inferred from official remaining cap',()=>{
+ const y={...zeroYtd(2027),payCount:18,lastPayDate:'2027-09-15',grossCents:7560000,pensionableCents:7560000,insurableCents:7560000,cppCents:419598,employerCppCents:419598,eiCents:116112,employerEiCents:162557};
+ // Rate set conservatively stops in June: evaluate example using synthetic earlier dates with the same annual rules.
+ const x=calc(input({payDate:'2027-06-30',frequency:'semimonthly',grossCents:420000,ytd:{...y,lastPayDate:'2027-06-15'}}));
+ assert.equal(x.cppCents,1302);assert.equal(x.cpp2Cents,12400);assert.equal(rt.enhancedCpp(x.cppCents,x.cpp2Cents,47500,10000).cents(),12626);
+});
+test('ordinary Option 1 shadow candidate cases use explicit TD1 and balance cents',()=>{
+ for(const [year,day,gross] of [[2026,'2026-01-31',600000],[2026,'2026-07-31',1250000],[2027,'2027-01-31',1250000],[2027,'2027-01-31',600000],[2026,'2026-07-31',10000]]){
+ const x=rt.calculateRegularTaxShadow(input({payDate:day,grossCents:gross,ytd:zeroYtd(year)}),tp(year));
+ assert.equal(x.verification,'CRA_FORMULA_DERIVED_NOT_PDOC_VERIFIED');assert.equal(x.canFinalize,false);
+ assert.equal(x.netPayCents+x.incomeTaxCents+x.employeeContributionsCents,gross);
+ assert.equal(x.craRemittanceCents,x.incomeTaxCents+x.employeeContributionsCents+x.employerContributionsCents);
+ assert.ok(Math.abs(x.roundingDifferenceCents)<=1);assert.ok(x.incomeTaxCents>=0);
+ }
+});
+test('explicit zero claims, additional withholding, dependent reduction and EI exemption affect result',()=>{
+ const a=rt.calculateRegularTaxShadow(input({grossCents:600000}),tp());
+ const b=rt.calculateRegularTaxShadow(input({grossCents:600000}),tp(2026,{federalMode:'explicit',ontarioMode:'explicit'}));assert.ok(b.incomeTaxCents>a.incomeTaxCents);
+ const c=rt.calculateRegularTaxShadow(input({grossCents:600000}),tp(2026,{additionalTaxCents:1234}));assert.equal(c.incomeTaxCents,a.incomeTaxCents+1234);
+ const d=rt.calculateRegularTaxShadow(input({grossCents:600000,eiStatus:'exempt',exemptionReference:'synthetic evidence'}),tp());assert.equal(d.eiCents,0);assert.equal(d.trace.annualEiCreditCents.numerator,'0');
+ const low=input({grossCents:250000});assert.ok(rt.calculateRegularTaxShadow(low,tp(2026,{dependantsUnder19:1})).incomeTaxCents<=rt.calculateRegularTaxShadow(low,tp()).incomeTaxCents);
+});
+test('tax profile invalid, ambiguous and unsupported fail closed',()=>{
+ for(const p of [null,tp(2027),tp(2026,{reviewed:false}),tp(2026,{ordinaryOption1Only:false}),tp(2026,{federalClaimCents:100}),tp(2026,{disabledDependants:-1}),tp(2026,{additionalTaxCents:999999999})])assert.throws(()=>rt.calculateRegularTaxShadow(input(),p));
+});
+test('cap-reaching or later periods retain annual base CPP and EI credits',()=>{
+ const y={...zeroYtd(2026),payCount:6,lastPayDate:'2026-06-30',grossCents:7500000,pensionableCents:7500000,insurableCents:7500000,cppCents:423045,employerCppCents:423045,eiCents:112307,employerEiCents:157230,cpp2Cents:1600,employerCpp2Cents:1600};
+ const x=rt.calculateRegularTaxShadow(input({ytd:y}),tp());assert.equal(x.cppCents,0);assert.equal(x.eiCents,0);assert.equal(x.trace.annualBaseCppCreditCents.numerator,'351945');assert.equal(x.trace.annualEiCreditCents.numerator,'112307');
+});

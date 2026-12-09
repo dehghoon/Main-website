@@ -25,7 +25,7 @@ function harness({authorized=true,configured=true,approved=true,stale=false,hour
  const db={rpc:async(name,args)=>{writes.push({name,args});return {data:id,error:null}},from:table=>{calls.push(table);const chain={select:()=>chain,eq:()=>chain,gte:()=>chain,lt:()=>chain,order:()=>chain,maybeSingle:async()=>({data:table==='payroll_workers'?(configured?worker:null):table==='payroll_time_approvals'?(approved?approval:null):{full_name:'Test Employee'},error:null}),limit:async()=>({data:entries,count:entries.length,error:null})};return chain;}};
  // Run the PDF route in the host realm: pdf-lib validates native arrays and buffers.
  const exports={};
- const resolve=n=>n==='next/server'?{NextResponse:Response}:n==='pdf-lib'?pdf:n==='node:crypto'?crypto:n.endsWith('/accounting/server')?{accountingHeaders:{'Cache-Control':'private, no-store'},requireAccountingOwner:async()=>{if(!authorized)throw Error('forbidden');return {db,user:{id}}}}:n.endsWith('/ledger')?ledger.exports:n.endsWith('/payroll-engine/contributions')?engine:{commandCenterError:e=>{if(e.message!=='forbidden')throw e;return {status:403,error:'forbidden'}}};
+ const resolve=n=>n==='next/server'?{NextResponse:Response}:n==='pdf-lib'?pdf:n==='node:crypto'?crypto:n.endsWith('/accounting/server')?{accountingHeaders:{'Cache-Control':'private, no-store'},requireAccountingOwner:async()=>{if(!authorized)throw Error('forbidden');return {db,user:{id}}}}:n.endsWith('/ledger')?ledger.exports:n.endsWith('/payroll-engine/contributions')?engine:n.endsWith('/payroll-engine/regular-tax')?loadPayrollModule('regular-tax'):{commandCenterError:e=>{if(e.message!=='forbidden')throw e;return {status:403,error:'forbidden'}}};
  new Function('require','exports',compile('app/api/admin/access-manager/accounting/payroll-draft/route.ts'))(resolve,exports);
  return {calls,writes,post:b=>exports.POST(new Request('https://example.test',{method:'POST',body:JSON.stringify(b)}))};
 }
@@ -76,4 +76,11 @@ test('pay-date selects the new year for a prior work month and no automatic fina
 test('shadow UI remains separate from manually verified PDOC draft fields',()=>{
  const ui=fs.readFileSync('app/admin/access-manager/AccountingPayrollShadow.tsx','utf8'),parent=fs.readFileSync('app/admin/access-manager/AccountingPayroll.tsx','utf8');
  assert.match(parent,/AccountingPayrollShadow key=/);assert.match(ui,/shadow_calculate/);assert.match(ui,/b.canFinalize!==false/);assert.match(ui,/Not PDOC-validated/);assert.doesNotMatch(ui,/setDeductions/);assert.match(parent,/CRA Payroll Deductions Online Calculator/);
+});
+
+test('full tax shadow uses server gross, explicit year-specific tax claims, and never writes',async()=>{
+ const h=harness(),taxProfile={year:2026,reviewed:true,ordinaryOption1Only:true,reference:'synthetic TD1',federalMode:'basic',federalClaimCents:0,ontarioMode:'basic',ontarioClaimCents:0,disabledDependants:0,dependantsUnder19:0,additionalTaxCents:0};
+ const r=await h.post({...shadowBody,grossCents:1,shadow:{...shadowBody.shadow,taxProfile}});assert.equal(r.status,200);const b=await r.json();assert.equal(b.grossCents,600000);assert.ok(b.incomeTaxCents>0);assert.equal(b.verification,'CRA_FORMULA_DERIVED_NOT_PDOC_VERIFIED');assert.equal(b.canFinalize,false);assert.equal(b.netPayCents+b.incomeTaxCents+b.employeeContributionsCents,b.grossCents);assert.equal(h.writes.length,0);
+ for(const tax of [null,{...taxProfile,year:2027},{...taxProfile,reviewed:false}]){const res=await h.post({...shadowBody,shadow:{...shadowBody.shadow,taxProfile:tax}});assert.equal(res.status,400);}
+ assert.equal(h.writes.length,0);
 });
