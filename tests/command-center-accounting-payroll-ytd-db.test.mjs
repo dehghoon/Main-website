@@ -48,3 +48,15 @@ test('staged Postgres YTD storage enforces owner, private grants, CAS, append-on
  assert.equal(rows.length,6);assert.ok(rows.every(r=>r.recorded_by===owner));
  }finally{await db.close()}
 });
+
+test('deployed migration permits only service read; append RPCs are disabled even for service_role',async()=>{
+ const db=new PGlite();try{
+ await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key);create table public.accounting_role_grants(user_id uuid,role text);create table public.payroll_workers(id uuid primary key,classification_reviewed boolean,employment_kind text,province_of_employment text);
+ insert into auth.users values ('${owner}');insert into public.accounting_role_grants values ('${owner}','owner');insert into public.payroll_workers values ('${worker}',true,'full_time','ON');`);
+ await db.exec(fs.readFileSync('supabase/migrations/20261209175929_linkoteq_payroll_ytd_readonly.sql','utf8'));
+ await db.exec('set role service_role');
+ const r=await db.query('select public.accounting_read_payroll_ytd($1,$2,2026) as data',[owner,worker]);assert.deepEqual(r.rows[0].data,[]);
+ for(const name of ['public.accounting_append_payroll_ytd','linkoteq_payroll_private.append_history'])await assert.rejects(db.query('select '+name+'($1,$2,2026,0,$3::jsonb)',[owner,worker,JSON.stringify(opening)]),/permission denied/);
+ await db.exec('reset role');assert.equal((await db.query('select count(*)::int as n from linkoteq_payroll_private.ytd_events')).rows[0].n,0);
+ }finally{await db.close()}
+});

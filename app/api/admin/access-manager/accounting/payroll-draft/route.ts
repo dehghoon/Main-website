@@ -6,6 +6,7 @@ import { commandCenterError } from "@/lib/command-center/server";
 import { buildEmployeePayrollDraft,monthlySalaryGross } from "@/lib/command-center/accounting/ledger";
 import { calculateRegularContributionShadow } from "@/lib/command-center/accounting/payroll-engine/contributions";
 import { calculateRegularTaxShadow } from "@/lib/command-center/accounting/payroll-engine/regular-tax";
+import { readPayrollHistory } from "@/lib/command-center/accounting/payroll-engine/ytd-storage";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers});
@@ -23,7 +24,7 @@ export async function POST(request:NextRequest){
   const [person,time,worker,approval]=await Promise.all([
    db.from("profiles").select("id,full_name").eq("id",b.profileId).maybeSingle(),
    db.from("time_entries").select("id,work_date,duration_minutes",{count:"exact"}).eq("user_id",b.profileId).gte("work_date",b.month+"-01").lt("work_date",new Date(Date.UTC(Number(b.month.slice(0,4)),Number(b.month.slice(5,7)),1)).toISOString().slice(0,10)).order("work_date").order("id").limit(1000),
-   db.from("payroll_workers").select("employment_kind,classification_reviewed,province_of_employment,start_date,end_date,active,payroll_compensation_versions(effective_from,effective_to,basis,annual_salary_cents,hourly_rate_cents)").eq("profile_id",b.profileId).maybeSingle(),
+   db.from("payroll_workers").select("id,employment_kind,classification_reviewed,province_of_employment,start_date,end_date,active,payroll_compensation_versions(effective_from,effective_to,basis,annual_salary_cents,hourly_rate_cents)").eq("profile_id",b.profileId).maybeSingle(),
    db.from("payroll_time_approvals").select("source_snapshot,approved_entry_ids,approved_minutes").eq("profile_id",b.profileId).eq("period_start",b.month+"-01").maybeSingle()
   ]);
   if(person.error||time.error||!person.data||!time.data||time.count!==time.data.length||time.data.some(t=>!Number.isSafeInteger(t.duration_minutes)||t.duration_minutes<0))throw Error("payroll_source_unavailable");
@@ -44,13 +45,29 @@ export async function POST(request:NextRequest){
   const gross=agreement.basis==="annual_salary"?monthlySalaryGross(rate):Math.round(minutes*rate/60);
 
   // The shadow action uses the same verified agreement and approved time as the existing draft path.
-  // Its YTD history is explicit preview input, never persisted or used to create a journal.
+  // Stored YTD is read only from the worker resolved by the server. Manual input is explicitly a preview, not evidence.
   if(shadow){
    try{
     const s=b.shadow;
-    const input:Parameters<typeof calculateRegularContributionShadow>[0]={payDate:b.payDate,frequency:"monthly",province:"ON",grossCents:gross,cppStatus:s?.cppStatus,eiStatus:s?.eiStatus,exemptionReference:s?.exemptionReference,historyReference:s?.historyReference,historyReviewed:s?.historyReviewed,regularCashOnly:s?.regularCashOnly,fullYearEligibility:s?.fullYearEligibility,standardEmployerEi:s?.standardEmployerEi,ytd:s?.ytd};
+    if(s?.historyMode!==undefined&&!["manual","database"].includes(s.historyMode))return json({error:"invalid_history_mode"},400);
+    let historySource:"manual_preview"|"supabase_readonly"="manual_preview",historyVersion:number|null=null;
+    let ytd=s?.ytd,historyReference=s?.historyReference;
+    if(s?.historyMode==="database"){
+     if(s.ytd!==undefined||s.historyReference!==undefined||!uuid.test(w.id??""))return json({error:"invalid_database_history_request"},400);
+     if(s.historyReviewed!==true)return json({error:"history_review_required"},400);
+     let stored:Awaited<ReturnType<typeof readPayrollHistory>>;
+     try{stored=await readPayrollHistory(db,user.id,w.id,payDate.getUTCFullYear());}
+     catch{return json({error:"payroll_history_unavailable"},503);}
+     if(!stored.state.openingVerified)return json({error:"payroll_opening_required"},409);
+     if(stored.state.activePeriodKeys.includes(b.month))return json({error:"payroll_period_already_recorded"},409);
+     ytd=stored.state.ytd;
+     historyVersion=stored.state.version;
+     historyReference="Supabase YTD revision "+historyVersion;
+     historySource="supabase_readonly";
+    }
+    const input:Parameters<typeof calculateRegularContributionShadow>[0]={payDate:b.payDate,frequency:"monthly",province:"ON",grossCents:gross,cppStatus:s?.cppStatus,eiStatus:s?.eiStatus,exemptionReference:s?.exemptionReference,historyReference,historyReviewed:s?.historyReviewed,regularCashOnly:s?.regularCashOnly,fullYearEligibility:s?.fullYearEligibility,standardEmployerEi:s?.standardEmployerEi,ytd};
     const result=s?.taxProfile===undefined?calculateRegularContributionShadow(input):calculateRegularTaxShadow(input,s.taxProfile);
-    return json(result);
+    return json({...result,historySource,historyVersion,priorPayCount:ytd?.payCount});
    }catch(e){const error=e instanceof Error?e.message:"invalid_shadow_input";return json({error:/^[a-z_]+$/.test(error)?error:"invalid_shadow_input"},400);}
   }
   let result:ReturnType<typeof buildEmployeePayrollDraft>;
