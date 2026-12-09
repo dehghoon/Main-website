@@ -197,7 +197,7 @@ export default function AccessManager() {
   finally{setGrantBusy(false);}
  }
  async function loadTimesheet() {
-  if(!token)return;setTimesheetMessage("");
+  if(!token)return;setTimesheetMessage("");setTimesheetProfiles([]);
   try {const r=await fetch("/api/admin/access-manager/timesheet",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
    if(!r.ok)throw new Error("Timesheet role inspection unavailable ("+r.status+").");
    const body=await r.json();setTimesheetProfiles(body.profiles??[]);
@@ -226,7 +226,7 @@ export default function AccessManager() {
   }catch(e){setLabelingMessage(e instanceof Error?e.message:"Unable to update permission.");}
   finally{setLabelingLoading(false);}
  }
- return <main ref={localeRoot} data-command-center-language-root className="authShell" lang={language} dir={language==="fa"?"rtl":"ltr"} style={{padding:"0 16px 32px"}}><section className="authCard" style={{maxWidth:1240,width:"100%"}}>
+ return <main ref={localeRoot} data-command-center-language-root className={"authShell "+(section==="Accounting"?styles.accountingShell:"")} lang={language} dir={language==="fa"?"rtl":"ltr"} style={{padding:"0 16px 32px"}}><section className={"authCard "+(section==="Accounting"?styles.accountingCard:"")} style={{maxWidth:1240,width:"100%"}}>
  <a href="/">← Linkoteq</a>{!(state==="allowed"&&section==="Operations")&&<><span className="eyebrow">Administration</span><h1>Linkoteq Command Center</h1></>}
  {state==="loading"&&<p role="status">Checking Command Center access…</p>}
  {state==="denied"&&<p role="alert">You don't have access to this page. <a href="/customer-login">Sign in</a></p>}

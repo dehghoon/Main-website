@@ -36,5 +36,5 @@ test('Accounting remains inside the existing owner section and Wave probe never 
  const page=fs.readFileSync('app/admin/access-manager/page.tsx','utf8');
  assert.match(page,/"Timesheet","Accounting","Weblog"/);
  assert.match(page,/section==="Accounting"\?<AccountingWaveProbe token=\{token\} language=\{language\}/);
- assert.ok(page.indexOf('state==="allowed"&&owner&&')<page.indexOf('section==="Accounting"?'));
+ assert.ok(page.indexOf('state==="allowed"&&owner&&')<page.indexOf('section==="Accounting"?<AccountingWaveProbe'));
 });
