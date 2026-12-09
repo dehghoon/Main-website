@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+const migration=fs.readFileSync('supabase/migrations/20261209135500_linkoteq_wave_mapping_consolidation.sql','utf8');
+const b='QnVzaW5lc3M6OTZkMzliYjYtNTQ1OC00YTA2LWIyNWYtNWFmOTdiYzAxM2M5';
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+test('isolated SQL: owner-only mapping, explicit consolidation, class/group/balance/currency checks and audit',async()=>{
+ const db=new PGlite();
+ try{
+ await db.exec(`create role anon;create role authenticated;create role service_role;
+ create table accounting_role_grants(user_id uuid,role text);
+ create table accounting_accounts(id uuid primary key,account_class text,account_group text,normal_balance text,currency text,is_active boolean,is_postable boolean);
+ create table accounting_wave_mappings(account_id uuid references accounting_accounts(id),wave_business_id text,wave_account_id text,verified_at timestamptz,primary key(account_id,wave_business_id),unique(wave_business_id,wave_account_id));
+ alter table accounting_wave_mappings enable row level security;
+ alter table accounting_accounts enable row level security;
+ alter table accounting_role_grants enable row level security;
+ create table accounting_audit_events(actor_id uuid,action text,target_type text,target_id uuid);
+ alter role service_role bypassrls;
+ grant select on accounting_accounts,accounting_role_grants to service_role;
+ grant select,insert,update,delete on accounting_wave_mappings to service_role;
+ grant insert on accounting_audit_events to service_role;
+ insert into accounting_role_grants values ('${id(1)}','owner');`);
+ const entries=[[2,'expense','Operating','debit',null],[3,'expense','Operating','debit',null],[4,'revenue','Operating','credit',null],[5,'expense','Other','debit',null],[6,'expense','Operating','credit',null],[7,'expense','Operating','debit','USD'],[8,'asset','Bank','debit','CAD'],[9,'asset','Bank','debit','CAD']];
+ for(const [n,c,g,bal,cur] of entries)await db.query('insert into accounting_accounts values($1,$2,$3,$4,$5,true,true)',[id(n),c,g,bal,cur]);
+ await db.exec(migration);
+ const map=(n,remote='sales',yes=false,reason='',actor=1)=>db.query('select accounting_confirm_wave_mapping($1,$2,$3,$4,$5) as result',[id(actor),id(n),remote,yes,reason]);
+ await db.exec('set role authenticated');await assert.rejects(map(2));await db.exec('reset role');
+ await db.exec('set role service_role');
+ await assert.rejects(map(2,'sales',false,'',99),/forbidden/);
+ assert.equal((await map(2)).rows[0].result,'mapped');
+ await assert.rejects(map(3),/consolidation_confirmation_required/);
+ assert.equal((await map(3,'sales',true,'Same operating purpose')).rows[0].result,'mapped');
+ for(const n of [4,5,6,7])await assert.rejects(map(n,'sales',true,'Same operating purpose'),/incompatible_consolidation/);
+ await map(8,'bank');
+ await assert.rejects(map(9,'bank',true,'Same bank account'),/incompatible_consolidation/);
+ await assert.rejects(map(2,'other'),/mapping_conflict/);
+ assert.equal((await map(2)).rows[0].result,'mapped');
+ await db.exec('reset role');
+ assert.equal((await db.query('select count(*)::int as n from accounting_wave_mappings where wave_business_id=$1',[b])).rows[0].n,3);
+ assert.equal((await db.query('select count(*)::int as n from accounting_audit_events')).rows[0].n,3);
+ }finally{await db.close()}
+});
+test('route requires owner confirmation and uses a fixed-business RPC after verifying provider account',()=>{
+ const r=fs.readFileSync('app/api/admin/access-manager/accounting/wave-sync/route.ts','utf8');
+ assert.match(r,/requireAccountingOwner/);
+ assert.match(r,/wave\.accounts\.some/);
+ assert.match(r,/b\.confirm!==true/);
+ assert.match(r,/db\.rpc\("accounting_confirm_wave_mapping"/);
+ assert.doesNotMatch(r,/from\("accounting_wave_mappings"\)\.insert/);
+});
