@@ -26,7 +26,7 @@ export async function POST(request:NextRequest){
   if(worker.error)throw Error("payroll_agreement_unavailable");
   const start=b.month+"-01",end=new Date(Date.UTC(Number(b.month.slice(0,4)),Number(b.month.slice(5,7)),0)).toISOString().slice(0,10);
   const w=worker.data;
-  const agreements=w?.payroll_compensation_versions.filter(x=>x.effective_from<=start&&(!x.effective_to||x.effective_to>=end))??[];
+  const agreements=w?.payroll_compensation_versions.filter((x:{effective_from:string;effective_to:string|null})=>x.effective_from<=start&&(!x.effective_to||x.effective_to>=end))??[];
   if(!w||!w.active||!w.classification_reviewed||w.province_of_employment!=="ON"||w.employment_kind!==b.kind||w.start_date>start||(w.end_date&&w.end_date<end)||agreements.length!==1||agreements[0].basis!=="annual_salary"||agreements[0].annual_salary_cents!==b.annualSalaryCents)return json({error:"saved_agreement_required"},409);
   const minutes=time.data.reduce((n,t)=>n+t.duration_minutes,0);
   let result:ReturnType<typeof buildEmployeePayrollDraft>;
