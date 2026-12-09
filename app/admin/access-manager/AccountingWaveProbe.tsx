@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import AccountingTimesheet from "./AccountingTimesheet";
+import AccountingFoundation from "./AccountingFoundation";
 
 type Probe = { status: string; businessesReturned?: number; upstreamStatus?: number; writeVerified?: boolean };
 const messages: Record<string, [string, string]> = {
@@ -58,7 +59,7 @@ function WaveConnection({token, language}: {token: string; language: "en" | "fa"
 const sections = [
   ["Overview","نمای کلی"],["Documents","اسناد مالی"],["Timesheet Costing","هزینه ساعات کاری"],
   ["Subscriptions","اشتراک‌ها"],["Hardware and Assets","تجهیزات و دارایی‌ها"],["Invoices","فاکتورها"],
-  ["Wave Sync","اتصال Wave"],["Reports","گزارش‌ها"],["Settings","تنظیمات"]
+  ["Wave Sync","اتصال Wave"],["Reports","گزارش‌ها"],["Settings","تنظیمات"],["Chart of Accounts","کدینگ حساب‌ها"],["Payroll","حقوق و دستمزد"]
 ] as const;
 export default function AccountingWaveProbe({token,language}:{token:string;language:"en"|"fa"}){
   const [section,setSection]=useState(0);
@@ -76,6 +77,6 @@ export default function AccountingWaveProbe({token,language}:{token:string;langu
     <nav aria-label={fa?"بخش‌های حسابداری":"Accounting sections"} style={{display:"flex",overflowX:"auto",gap:8,paddingBottom:8,maxWidth:"100%"}}>
       {sections.map((s,i)=><button key={s[0]} type="button" aria-pressed={i===section} onClick={()=>setSection(i)} style={{whiteSpace:"nowrap",flexShrink:0,minHeight:44,border:"1px solid #b6ccc6",borderRadius:8,padding:"8px 12px",background:i===section?"#174d40":"transparent",color:i===section?"white":"inherit"}}>{s[fa?1:0]}</button>)}
     </nav>
-    {section===0?<><AccountingTimesheet token={token} language={language} overview/><p>{fa?"موجودی نقدی، فاکتورهای پرداخت‌نشده و هزینه‌ها هنوز از Wave خوانده نشده‌اند.":"Cash balances, unpaid invoices and expenses have not been read from Wave yet."}</p><button type="button" onClick={()=>setSection(2)}>{fa?"جزئیات ساعات کاری":"View time entries"}</button></>:section===2?<AccountingTimesheet token={token} language={language}/>:section===6?<WaveConnection token={token} language={language}/>:<div><h3>{sections[section][fa?1:0]}</h3><p role="status">{descriptions[section]?.[fa?1:0]}</p></div>}
+    {section===0?<><AccountingTimesheet token={token} language={language} overview/><p>{fa?"موجودی نقدی، فاکتورهای پرداخت‌نشده و هزینه‌ها هنوز از Wave خوانده نشده‌اند.":"Cash balances, unpaid invoices and expenses have not been read from Wave yet."}</p><button type="button" onClick={()=>setSection(2)}>{fa?"جزئیات ساعات کاری":"View time entries"}</button></>:section===2?<AccountingTimesheet token={token} language={language}/>:section===6?<WaveConnection token={token} language={language}/>:section===1?<AccountingFoundation language={language} mode="journal"/>:section===9?<AccountingFoundation language={language} mode="chart"/>:section===10?<AccountingFoundation language={language} mode="payroll"/>:<div><h3>{sections[section][fa?1:0]}</h3><p role="status">{descriptions[section]?.[fa?1:0]}</p></div>}
   </section>;
 }
