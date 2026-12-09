@@ -1,23 +1,33 @@
 "use client";
 import {useEffect,useState} from "react";
 type Profile={id:string;full_name:string};
-type Entry={userId:string;workDate:string;minutes:number};
+type Entry={id:string;userId:string;workDate:string;minutes:number};
 type Context={worker:{id:string;employment_kind:string;start_date:string}|null;compensation:{id:string;basis:string;annual_salary_cents:number|null;hourly_rate_cents:number|null;contract_fee_cents:number|null}|null;entries:{id:string;work_date:string;duration_minutes:number}[];rawMinutes:number;approvalStatus:"approved"|"stale"|"not_approved";approvedMinutes:number|null;approvedEntryIds:string[];grossPreviewCents:number|null};
 const fields=[["incomeTaxCents","Income tax (federal + Ontario)"],["cppCents","Employee CPP"],["cpp2Cents","Employee CPP2"],["eiCents","Employee EI"],["employerCppCents","Employer CPP"],["employerCpp2Cents","Employer CPP2"],["employerEiCents","Employer EI"]] as const;
 const cents=(v:string)=>{if(!/^\d{1,9}(\.\d{1,2})?$/.test(v.trim()))throw Error("invalid_amount");const [a,b=""]=v.trim().split(".");return Number(a)*100+Number(b.padEnd(2,"0"))};
-export default function AccountingPayroll({token,language}:{token:string;language:"en"|"fa"}){
+export default function AccountingPayroll({token,language,initialPerson="",initialMonth=""}:{token:string;language:"en"|"fa";initialPerson?:string;initialMonth?:string}){
  const fa=language==="fa";
+ const [sourceRefresh,setSourceRefresh]=useState(0);
  const [data,setData]=useState<{profiles:Profile[];entries:Entry[]}|null>(null),[loadError,setLoadError]=useState(false);
- const [person,setPerson]=useState(""),[month,setMonth]=useState(""),[payDate,setPayDate]=useState(""),[kind,setKind]=useState("full_time");
+ const [person,setPerson]=useState(initialPerson),[month,setMonth]=useState(initialMonth),[payDate,setPayDate]=useState(""),[kind,setKind]=useState("full_time");
  const [deductions,setDeductions]=useState<Record<string,string>>({}),[reference,setReference]=useState(""),[reviewed,setReviewed]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
- useEffect(()=>{const c=new AbortController();setData(null);setLoadError(false);if(token)void (async()=>{try{const r=await fetch("/api/admin/access-manager/timesheet",{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:c.signal});const b=await r.json();if(!r.ok||!Array.isArray(b.profiles)||!Array.isArray(b.entries))throw Error();if(!c.signal.aborted)setData(b)}catch{if(!c.signal.aborted)setLoadError(true)}})();return()=>c.abort()},[token]);
+ useEffect(()=>{const c=new AbortController();setData(null);setLoadError(false);if(token)void (async()=>{try{const r=await fetch("/api/admin/access-manager/timesheet",{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:c.signal});const b=await r.json();if(!r.ok||!Array.isArray(b.profiles)||!Array.isArray(b.entries))throw Error();if(!c.signal.aborted)setData(b)}catch{if(!c.signal.aborted)setLoadError(true)}})();return()=>c.abort()},[token,sourceRefresh]);
  const [context,setContext]=useState<Context|null>(null),[contextError,setContextError]=useState(false),[revision,setRevision]=useState(0);
  const [selected,setSelected]=useState<string[]>([]),[timeReviewed,setTimeReviewed]=useState(false);
  const [start,setStart]=useState(""),[basis,setBasis]=useState("annual_salary"),[amount,setAmount]=useState(""),[classified,setClassified]=useState(false);
  useEffect(()=>{const controller=new AbortController();setContext(null);setContextError(false);setSelected([]);setTimeReviewed(false);setReviewed(false);setClassified(false);setDeductions({});setReference("");setAmount("");setStart("");setKind("full_time");setBasis("annual_salary");
  if(!person||!month||!token)return;
  void(async()=>{try{const r=await fetch("/api/admin/access-manager/accounting/payroll-context?"+new URLSearchParams({profileId:person,month}),{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:controller.signal});const b=await r.json();if(!r.ok||!Array.isArray(b.entries))throw Error();if(!controller.signal.aborted){setContext(b);setSelected(b.approvedEntryIds??[]);if(b.worker)setKind(b.worker.employment_kind);}}catch{if(!controller.signal.aborted)setContextError(true)}})();return()=>controller.abort()},[token,person,month,revision]);
- const minutes=context?.rawMinutes;
+ const sourceEntries=(data?.entries??[]).filter(e=>e.userId===person&&e.workDate.slice(0,7)===month);
+ const personMonths=Array.from(new Set((data?.entries??[]).filter(e=>e.userId===person).map(e=>e.workDate.slice(0,7)))).sort().reverse();
+ const minutes=context?.rawMinutes??sourceEntries.reduce((n,e)=>n+e.minutes,0);
+ function choosePerson(id:string){
+  setPerson(id);setContext(null);setReviewed(false);setSelected([]);setTimeReviewed(false);setContextError(false);setMessage("");
+  const latest=(data?.entries??[]).filter(e=>e.userId===id).map(e=>e.workDate.slice(0,7)).sort().reverse()[0];
+  if(latest)setMonth(latest);else setMonth("");
+ }
+ function chooseMonth(value:string){setMonth(value);setContext(null);setReviewed(false);setSelected([]);setTimeReviewed(false);setContextError(false);setMessage("");}
+
  async function configure(){
   if(!context||context.worker||!classified||busy)return;
   setBusy(true);setMessage("");
@@ -46,10 +56,11 @@ export default function AccountingPayroll({token,language}:{token:string;languag
  return <section><h3>{fa?"حقوق و فیش ماهانه":"Monthly payroll & pay statement"}</h3>
  <p>{fa?"پیش‌نویس فیش و سند با قرارداد ذخیره‌شده، کارکرد تأییدشده و مبالغ کسورات CRA تهیه می‌شود. پرداخت یا ثبت نهایی انجام نمی‌شود.":"PDF and journal drafts use saved compensation, approved time and CRA amounts entered by the owner. No payroll posting or payment."}</p>
  {loadError?<p role="alert">Timesheet unavailable.</p>:!data?<p role="status">Loading employees…</p>:<fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
- <label>{fa?"کارمند":"Employee"}<select style={field} value={person} onChange={e=>{setPerson(e.target.value);setReviewed(false)}}><option value="">Select employee</option>{data.profiles.map(p=><option key={p.id} value={p.id}>{p.full_name}</option>)}</select></label>
- <label>{fa?"ماه کارکرد":"Payroll month"}<input style={field} type="month" value={month} onChange={e=>{setMonth(e.target.value);setReviewed(false)}}/></label>
+ <label>{fa?"کارمند":"Employee"}<select style={field} value={person} onChange={e=>choosePerson(e.target.value)}><option value="">Select employee</option>{[...data.profiles].sort((a,b)=>Number(data.entries.some(e=>e.userId===b.id))-Number(data.entries.some(e=>e.userId===a.id))||a.full_name.localeCompare(b.full_name)).map(p=><option key={p.id} value={p.id}>{p.full_name} — {data.entries.filter(e=>e.userId===p.id).length} time entries</option>)}</select></label>
+ <label>{fa?"ماه کارکرد":"Payroll month"}<input style={field} type="month" value={month} onChange={e=>chooseMonth(e.target.value)}/></label>{person&&<div><p>{fa?"ماه‌های دارای کارکرد ثبت‌شده":"Months with logged time"}</p>{personMonths.length?personMonths.map(m=><button key={m} type="button" aria-pressed={month===m} onClick={()=>chooseMonth(m)}>{m}</button>):<p>No logged time for this account.</p>}</div>}
  <label>{fa?"تاریخ پرداخت":"Pay date"}<input style={field} type="date" value={payDate} onChange={e=>{setPayDate(e.target.value);setReviewed(false)}}/></label>
- {person&&month&&(!context?<p role={contextError?"alert":"status"}>{contextError?"Monthly Timesheet or compensation unavailable.":"Loading monthly Timesheet and compensation…"}</p>:<>
+ {person&&month&&<section><h4>{fa?"کارکرد مستقیم از Timesheet":"Live Timesheet source"}</h4><p>{(sourceEntries.reduce((n,e)=>n+e.minutes,0)/60).toFixed(2)} h · {sourceEntries.length} entries · {month}</p>{sourceEntries.map(e=><p key={e.id}>{e.workDate} · {(e.minutes/60).toFixed(2)} h</p>)}<button type="button" onClick={()=>{setContext(null);setReviewed(false);setSourceRefresh(n=>n+1);setRevision(n=>n+1)}}>Refresh Timesheet and payroll</button></section>}
+ {person&&month&&(!context?<p role={contextError?"alert":"status"}>{contextError?"Payroll configuration unavailable in this deployment. Timesheet source is shown above; payroll actions remain disabled.":"Loading monthly Timesheet and compensation…"}</p>:<>
  <p>{fa?"کارکرد خام (تأیید نشده)":"Raw logged hours (not approved)"}: {((minutes??0)/60).toFixed(2)} · {context.entries.length} entries</p>
  <details open><summary>{fa?"رکوردهای کارکرد ماهانه":"Monthly time entries"}</summary>{context.entries.length?context.entries.map(e=><label key={e.id} style={{display:"flex",alignItems:"center",gap:8}}><input type="checkbox" checked={selected.includes(e.id)} disabled={!context.worker||context.approvalStatus!=="not_approved"} onChange={ev=>{setSelected(ids=>ev.target.checked?[...ids,e.id]:ids.filter(id=>id!==e.id));setTimeReviewed(false)}}/>{e.work_date} · {(e.duration_minutes/60).toFixed(2)} h</label>):<p>No logged entries in this month.</p>}</details>
  {context.worker&&<section><h4>{fa?"تأیید کارکرد":"Time approval"}</h4>{context.approvalStatus==="approved"?<p role="status">Approved: {((context.approvedMinutes??0)/60).toFixed(2)} h</p>:context.approvalStatus==="stale"?<p role="alert">Timesheet changed after approval. Payroll is blocked; a reviewed correction is required.</p>:<><button type="button" onClick={()=>{setSelected(context.entries.map(e=>e.id));setTimeReviewed(false)}}>Select all</button> <button type="button" onClick={()=>{setSelected([]);setTimeReviewed(false)}}>Clear selection</button><p>Selected: {(context.entries.filter(e=>selected.includes(e.id)).reduce((n,e)=>n+e.duration_minutes,0)/60).toFixed(2)} h</p><label><input type="checkbox" checked={timeReviewed} onChange={e=>setTimeReviewed(e.target.checked)}/> I reviewed this month's entries and confirm the selected time (including any intentional zero-hour selection).</label><button type="button" disabled={!timeReviewed||busy} onClick={()=>void approveTime()}>Approve monthly time</button></>}</section>}
