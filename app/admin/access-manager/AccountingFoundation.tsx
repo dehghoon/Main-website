@@ -35,8 +35,27 @@ export default function AccountingFoundation({language,mode,token}:{language:"en
  const [checked,setChecked]=useState<string|null>(null);
  const [saved,setSaved]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
- const [documents,setDocuments]=useState<{id:string;document_date:string;description:string;currency:string;status:string;accounting_lines:{debit_cents:number;credit_cents:number}[]}[]|null>(null);
+ const [documents,setDocuments]=useState<{id:string;document_date:string;description:string;currency:string;status:string;accounting_lines:{debit_cents:number;credit_cents:number}[];accounting_attachments:{id:string;original_filename:string;review_status:string;upload_state:string}[]}[]|null>(null);
  const [listError,setListError]=useState(false);
+ const [attachmentFiles,setAttachmentFiles]=useState<Record<string,File|undefined>>({});
+ const [uploadBusy,setUploadBusy]=useState<string|null>(null);
+ const [uploadMessage,setUploadMessage]=useState<Record<string,string>>({});
+ async function upload(documentId:string){
+  const file=attachmentFiles[documentId];
+  if(!file||uploadBusy)return;
+  if(file.size>3*1024*1024){setUploadMessage(m=>({...m,[documentId]:fa?"حداکثر اندازه فایل ۳ مگابایت است.":"Maximum file size is 3 MB."}));return}
+  setUploadBusy(documentId);
+  try{
+   const form=new FormData();form.append("documentId",documentId);form.append("file",file);
+   const r=await fetch("/api/admin/access-manager/accounting/attachments",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
+   const b=await r.json();
+   if(!r.ok||b.uploadState!=="stored"||b.reviewStatus!=="quarantined")throw Error();
+   setUploadMessage(m=>({...m,[documentId]:fa?"فایل در فضای خصوصی قرنطینه ذخیره شد.":"File stored in private quarantine."}));
+   setAttachmentFiles(m=>({...m,[documentId]:undefined}));setRefresh(n=>n+1);
+  }catch{setUploadMessage(m=>({...m,[documentId]:fa?"آپلود تأیید نشد؛ همان فایل را دوباره امتحان کنید.":"Upload not confirmed; retry the same file."}))}
+  finally{setUploadBusy(null)}
+ }
+
  const [refresh,setRefresh]=useState(0);
  const attempt=useRef<{key:string;fingerprint:string}|null>(null);
  useEffect(()=>{
@@ -92,7 +111,11 @@ export default function AccountingFoundation({language,mode,token}:{language:"en
  {saved&&<button type="button" onClick={newDraft}>{fa?"سند جدید":"New draft"}</button>}
  {checked&&<p role="status">{checked}</p>}
  <h4>{fa?"اسناد ذخیره‌شده":"Saved drafts"}</h4><button type="button" onClick={()=>setRefresh(n=>n+1)}>{fa?"بروزرسانی":"Refresh drafts"}</button>
- {listError?<p role="alert">{fa?"خواندن اسناد ناموفق بود.":"Unable to load saved drafts."}</p>:!documents?<p role="status">Loading…</p>:documents.length===0?<p>{fa?"هنوز سندی ذخیره نشده است.":"No saved drafts yet."}</p>:documents.map(d=><article key={d.id} style={{border:"1px solid #ccd8e0",padding:12,borderRadius:8,margin:"8px 0",overflowWrap:"anywhere"}}><strong>{d.description}</strong><p>{d.document_date} · {d.status} · {d.currency} {money(d.accounting_lines.reduce((sum,l)=>sum+Number(l.debit_cents),0))}</p></article>)}
+ {listError?<p role="alert">{fa?"خواندن اسناد ناموفق بود.":"Unable to load saved drafts."}</p>:!documents?<p role="status">Loading…</p>:documents.length===0?<p>{fa?"هنوز سندی ذخیره نشده است.":"No saved drafts yet."}</p>:documents.map(d=><article key={d.id} style={{border:"1px solid #ccd8e0",padding:12,borderRadius:8,margin:"8px 0",overflowWrap:"anywhere"}}><strong>{d.description}</strong><p>{d.document_date} · {d.status} · {d.currency} {money(d.accounting_lines.reduce((sum,l)=>sum+Number(l.debit_cents),0))}</p>
+ {d.accounting_attachments.map(a=><p key={a.id}>{a.original_filename} · {a.upload_state==="stored"?(fa?"ذخیره‌شده":"Stored"):(fa?"در انتظار تکمیل":"Pending upload")} · {a.review_status}</p>)}
+ {d.status==="draft"&&<><label>{fa?"پیوست PDF، JPG یا PNG (حداکثر ۳ مگابایت)":"Attach PDF, JPG or PNG (max 3 MB)"}<input type="file" accept="application/pdf,image/jpeg,image/png" style={field} disabled={!!uploadBusy} onChange={e=>setAttachmentFiles(m=>({...m,[d.id]:e.target.files?.[0]}))}/></label><button type="button" disabled={!attachmentFiles[d.id]||!!uploadBusy} onClick={()=>void upload(d.id)}>{uploadBusy===d.id?(fa?"در حال آپلود…":"Uploading…"):(fa?"آپلود خصوصی":"Upload privately")}</button></>}
+ {uploadMessage[d.id]&&<p role="status">{uploadMessage[d.id]}</p>}
+ </article>)}
  <p>{fa?"حداکثر ۱۰۰ سند اخیر نمایش داده می‌شود.":"Showing up to 100 most recent drafts."}</p>
  </section>;
 }
