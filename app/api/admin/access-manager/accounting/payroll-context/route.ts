@@ -19,7 +19,9 @@ export async function GET(request:NextRequest){
    db.from("time_entries").select("id,work_date,duration_minutes",{count:"exact"}).eq("user_id",profile).gte("work_date",start).lt("work_date",next).order("work_date").order("id").limit(1000),
    db.from("payroll_time_approvals").select("id,source_snapshot,approved_entry_ids,approved_minutes").eq("profile_id",profile).eq("period_start",start).maybeSingle()
   ]);
-  if(w.error||t.error||a.error||!t.data||t.count!==t.data.length||t.data.some(x=>!Number.isSafeInteger(x.duration_minutes)||x.duration_minutes<0))throw Error("payroll_context_unavailable");
+  if(w.error)throw Error("payroll_worker_read_failed");
+  if(a.error)throw Error("payroll_approval_read_failed");
+  if(t.error||!t.data||t.count!==t.data.length||t.data.some(x=>!Number.isSafeInteger(x.duration_minutes)||x.duration_minutes<0))throw Error("payroll_time_read_failed");
   const minutes=t.data.reduce((n,x)=>n+x.duration_minutes,0);
   const tuple=(x:{id:string;work_date:string;duration_minutes:number})=>[x.id,x.work_date,x.duration_minutes];
   const approval=a.data;
@@ -34,7 +36,7 @@ export async function GET(request:NextRequest){
   if(comp&&comp.basis==="annual_salary"&&Number.isSafeInteger(comp.annual_salary_cents)&&comp.annual_salary_cents>0)grossPreviewCents=monthlySalaryGross(comp.annual_salary_cents);
   else if(comp&&comp.basis==="hourly"&&Number.isSafeInteger(comp.hourly_rate_cents)&&comp.hourly_rate_cents>0)grossPreviewCents=Math.round((approvedMinutes??minutes)*comp.hourly_rate_cents/60);
   return json({worker:{id:worker.id,employment_kind:worker.employment_kind,start_date:worker.start_date},compensation:comp,entries:t.data,rawMinutes:minutes,approvalStatus,approvedMinutes,approvedEntryIds:approved?approval!.approved_entry_ids:[],grossPreviewCents});
- }catch(e){const r=commandCenterError(e);return json({error:r.error},r.status)}
+ }catch(e){const r=commandCenterError(e);const code=e instanceof Error?e.message:"";const safe=["accounting_preview_disabled","accounting_service_key_missing","accounting_project_not_verified","accounting_grant_unavailable","payroll_worker_read_failed","payroll_approval_read_failed","payroll_time_read_failed"];return json({error:safe.includes(code)?code:r.error},r.status)}
 }
 export async function POST(request:NextRequest){
  try{
@@ -50,5 +52,5 @@ export async function POST(request:NextRequest){
   const r=await db.rpc("accounting_set_initial_compensation",{p_actor:user.id,p_profile:b.profileId,p_kind:b.kind,p_start:b.start,p_basis:b.basis,p_amount:b.amountCents});
   if(r.error){if(r.error.message==="worker_already_configured")return json({error:"worker_already_configured"},409);if(r.error.message==="invalid_compensation")return json({error:"invalid_compensation"},400);throw Error("configuration_failed")}
   return json({workerId:r.data,status:"configured"},201);
- }catch(e){const r=commandCenterError(e);return json({error:r.error},r.status)}
+ }catch(e){const r=commandCenterError(e);const code=e instanceof Error?e.message:"";const safe=["accounting_preview_disabled","accounting_service_key_missing","accounting_project_not_verified","accounting_grant_unavailable","payroll_worker_read_failed","payroll_approval_read_failed","payroll_time_read_failed"];return json({error:safe.includes(code)?code:r.error},r.status)}
 }

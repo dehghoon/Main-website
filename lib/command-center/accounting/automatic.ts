@@ -20,3 +20,12 @@ export function suggestJournal(key:string,amountCents:number,taxCents:number=0):
  if(purchase&&taxCents)return [debit(t.debit,amountCents),debit("1200",taxCents),credit(t.credit,amountCents+taxCents)];
  return [debit(t.debit,amountCents),credit(t.credit,amountCents)];
 }
+
+export function suggestConfiguredJournal(debitCode:string,creditCode:string,taxMode:"none"|"collected"|"recoverable",amountCents:number,taxCents=0):JournalLine[]{
+ if(!/^\d{4,12}$/.test(debitCode)||!/^\d{4,12}$/.test(creditCode)||debitCode===creditCode||!["none","collected","recoverable"].includes(taxMode)||!Number.isSafeInteger(amountCents)||amountCents<=0||!Number.isSafeInteger(taxCents)||taxCents<0||!Number.isSafeInteger(amountCents+taxCents)||(taxMode==="none"&&taxCents))throw Error("invalid_template");
+ const d=(accountCode:string,debitCents:number)=>({accountCode,debitCents,creditCents:0});
+ const c=(accountCode:string,creditCents:number)=>({accountCode,debitCents:0,creditCents});
+ if(taxMode==="collected"&&taxCents)return [d(debitCode,amountCents+taxCents),c(creditCode,amountCents),c("2200",taxCents)];
+ if(taxMode==="recoverable"&&taxCents)return [d(debitCode,amountCents),d("1200",taxCents),c(creditCode,amountCents+taxCents)];
+ return [d(debitCode,amountCents),c(creditCode,amountCents)];
+}
