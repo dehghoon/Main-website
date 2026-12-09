@@ -29,7 +29,7 @@ function harness({allow=true,verifiedDraft=true,duplicate=false,uncertain=false}
   else if(b.query.includes('DraftTestSelection'))data={business:{id:'biz',customers:{edges:[{node:{id:'customer',name:'Test customer'}}]},products:{edges:[{node:{id:'product',name:'Test product'}}]}}};
   else if(b.query.includes('DraftTestSchema'))data={__schema:{mutationType:{fields:[{name:'invoiceCreate',description:verifiedDraft?'Creates a draft invoice.':'Creates an invoice.',args:[{name:'input',type:{kind:'NON_NULL',name:null,ofType:input('InvoiceCreateInput')}}]}]}}};
   else if(b.query.includes('DraftTestType'))data={__type:b.variables.name==='InvoiceCreateInput'?{name:'InvoiceCreateInput',inputFields:[field('businessId',scalar('ID')),field('customerId',scalar('ID')),field('items',{kind:'LIST',name:null,ofType:input('InvoiceItemInput')}),field('memo',scalar('String'))]}:{name:'InvoiceItemInput',inputFields:[field('productId',scalar('ID')),field('quantity',scalar('Decimal')),field('unitPrice',scalar('Decimal'))]}};
-  else if(b.query.startsWith('mutation ')){if(uncertain)throw Error('timeout');data={invoiceCreate:{didSucceed:true,invoice:{id:'draft1',status:'DRAFT'}}}};
+  else if(b.query.startsWith('mutation ')){if(uncertain)throw Error('timeout');data={invoiceCreate:{didSucceed:true,invoice:{id:'draft1',status:'DRAFT'}}}}
   else throw Error('Unexpected query');
   return {ok:true,json:async()=>({data})};
  };
