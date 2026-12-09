@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import AccountingTimesheet from "./AccountingTimesheet";
 import AccountingFoundation from "./AccountingFoundation";
+import styles from "./operations.module.css";
 
 type Probe = { status: string; businessesReturned?: number; upstreamStatus?: number; writeVerified?: boolean };
 const messages: Record<string, [string, string]> = {
@@ -72,11 +73,11 @@ export default function AccountingWaveProbe({token,language}:{token:string;langu
     7:["Financial reports need verified account mappings, approved time and cost rates.","گزارش مالی به نگاشت حساب‌ها، ساعات تأییدشده و نرخ هزینه نیاز دارد."],
     8:["Accounting roles, tax settings and approval rules require approved database changes.","نقش‌های حسابداری، مالیات و قواعد تأیید به تغییرات مصوب دیتابیس نیاز دارند."]
   };
-  return <section lang={language} style={{maxWidth:"100%",minWidth:0,overflowWrap:"anywhere"}}>
+  return <section lang={language} className={styles.accountingWorkspace}>
     <h2>{fa?"حسابداری":"Accounting"}</h2>
-    <nav aria-label={fa?"بخش‌های حسابداری":"Accounting sections"} style={{display:"flex",overflowX:"auto",gap:8,paddingBottom:8,maxWidth:"100%"}}>
-      {sections.map((s,i)=><button key={s[0]} type="button" aria-pressed={i===section} onClick={()=>setSection(i)} style={{whiteSpace:"nowrap",flexShrink:0,minHeight:44,border:"1px solid #b6ccc6",borderRadius:8,padding:"8px 12px",background:i===section?"#174d40":"transparent",color:i===section?"white":"inherit"}}>{s[fa?1:0]}</button>)}
+    <nav aria-label={fa?"بخش‌های حسابداری":"Accounting sections"} className={styles.accountingNav}>
+      {sections.map((s,i)=><button key={s[0]} type="button" aria-pressed={i===section} onClick={()=>setSection(i)}>{s[fa?1:0]}</button>)}
     </nav>
-    {section===0?<><AccountingTimesheet token={token} language={language} overview/><p>{fa?"موجودی نقدی، فاکتورهای پرداخت‌نشده و هزینه‌ها هنوز از Wave خوانده نشده‌اند.":"Cash balances, unpaid invoices and expenses have not been read from Wave yet."}</p><button type="button" onClick={()=>setSection(2)}>{fa?"جزئیات ساعات کاری":"View time entries"}</button></>:section===2?<AccountingTimesheet token={token} language={language}/>:section===6?<WaveConnection token={token} language={language}/>:section===1?<AccountingFoundation token={token} language={language} mode="journal"/>:section===9?<AccountingFoundation token={token} language={language} mode="chart"/>:section===10?<AccountingFoundation token={token} language={language} mode="payroll"/>:<div><h3>{sections[section][fa?1:0]}</h3><p role="status">{descriptions[section]?.[fa?1:0]}</p></div>}
+    {section===0?<><div className={styles.accountingActions}><button className={styles.accountingPrimary} type="button" onClick={()=>setSection(1)}>{fa?"ثبت سند جدید":"New journal draft"}</button><button type="button" onClick={()=>setSection(10)}>{fa?"حقوق و فیش حقوقی":"Payroll & pay statements"}</button><button type="button" onClick={()=>setSection(6)}>{fa?"اتصال Wave":"Wave connection"}</button><button type="button" onClick={()=>setSection(9)}>{fa?"کدینگ حساب‌ها":"Chart of accounts"}</button></div><AccountingTimesheet token={token} language={language} overview/><p>{fa?"موجودی نقدی، فاکتورهای پرداخت‌نشده و هزینه‌ها هنوز از Wave خوانده نشده‌اند.":"Cash balances, unpaid invoices and expenses have not been read from Wave yet."}</p><button type="button" onClick={()=>setSection(2)}>{fa?"جزئیات ساعات کاری":"View time entries"}</button></>:section===2?<AccountingTimesheet token={token} language={language}/>:section===6?<WaveConnection token={token} language={language}/>:section===1?<AccountingFoundation key="journal" token={token} language={language} mode="journal"/>:section===9?<AccountingFoundation key="chart" token={token} language={language} mode="chart"/>:section===10?<AccountingFoundation key="payroll" token={token} language={language} mode="payroll"/>:<div><h3>{sections[section][fa?1:0]}</h3><p role="status">{descriptions[section]?.[fa?1:0]}</p></div>}
   </section>;
 }
