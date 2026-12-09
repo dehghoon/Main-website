@@ -1,0 +1,41 @@
+import {NextRequest,NextResponse} from "next/server";
+import {requireAccountingOwner,accountingHeaders as headers} from "@/lib/command-center/accounting/server";
+import {commandCenterError} from "@/lib/command-center/server";
+import {monthlySalaryGross} from "@/lib/command-center/accounting/ledger";
+export const dynamic="force-dynamic";
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const monthPattern=/^[0-9]{4}-(0[1-9]|1[0-2])$/;
+const datePattern=/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+const json=(b:unknown,status=200)=>NextResponse.json(b,{status,headers});
+export async function GET(request:NextRequest){
+ try{
+  const {db}=await requireAccountingOwner(request.headers.get("authorization"));
+  const profile=request.nextUrl.searchParams.get("profileId")??"",month=request.nextUrl.searchParams.get("month")??"";
+  if(!uuid.test(profile)||!monthPattern.test(month))return json({error:"invalid_period"},400);
+  const start=month+"-01",next=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1)).toISOString().slice(0,10);
+  const end=new Date(new Date(next+"T00:00:00Z").getTime()-86400000).toISOString().slice(0,10);
+  const [w,t]=await Promise.all([
+   db.from("payroll_workers").select("id,employment_kind,classification_reviewed,province_of_employment,start_date,end_date,active,payroll_compensation_versions(id,effective_from,effective_to,basis,annual_salary_cents,hourly_rate_cents,contract_fee_cents)").eq("profile_id",profile).maybeSingle(),
+   db.from("time_entries").select("id,work_date,duration_minutes",{count:"exact"}).eq("user_id",profile).gte("work_date",start).lt("work_date",next).order("work_date").order("id").limit(1000)
+  ]);
+  if(w.error||t.error||!t.data||t.count!==t.data.length||t.data.some(x=>!Number.isSafeInteger(x.duration_minutes)||x.duration_minutes<0))throw Error("payroll_context_unavailable");
+  const minutes=t.data.reduce((n,x)=>n+x.duration_minutes,0);
+  if(!w.data)return json({worker:null,compensation:null,entries:t.data,rawMinutes:minutes,approvalStatus:"not_approved",grossPreviewCents:null});
+  const worker=w.data,versions=worker.payroll_compensation_versions.filter(x=>x.effective_from<=start&&(!x.effective_to||x.effective_to>=end));
+  const comp=versions.length===1&&worker.active&&worker.classification_reviewed&&worker.province_of_employment==="ON"&&worker.start_date<=start&&(!worker.end_date||worker.end_date>=end)?versions[0]:null;
+  let grossPreviewCents:number|null=null;
+  if(comp&&comp.basis==="annual_salary"&&Number.isSafeInteger(comp.annual_salary_cents)&&comp.annual_salary_cents>0)grossPreviewCents=monthlySalaryGross(comp.annual_salary_cents);
+  else if(comp&&comp.basis==="hourly"&&Number.isSafeInteger(comp.hourly_rate_cents)&&comp.hourly_rate_cents>0)grossPreviewCents=Math.round(minutes*comp.hourly_rate_cents/60);
+  return json({worker:{id:worker.id,employment_kind:worker.employment_kind,start_date:worker.start_date},compensation:comp,entries:t.data,rawMinutes:minutes,approvalStatus:"not_approved",grossPreviewCents});
+ }catch(e){const r=commandCenterError(e);return json({error:r.error},r.status)}
+}
+export async function POST(request:NextRequest){
+ try{
+  const {db,user}=await requireAccountingOwner(request.headers.get("authorization"));
+  let b:any;try{const raw=await request.text();if(raw.length>8192)throw Error();b=JSON.parse(raw)}catch{return json({error:"invalid_request"},400)}
+  if(!b||!uuid.test(b.profileId??"")||!datePattern.test(b.start??"")||!["full_time","part_time","contractor"].includes(b.kind)||!["annual_salary","hourly","contract_fee"].includes(b.basis)||!Number.isSafeInteger(b.amountCents)||b.amountCents<=0||b.amountCents>100000000000||b.classificationReviewed!==true)return json({error:"invalid_compensation"},400);
+  const r=await db.rpc("accounting_set_initial_compensation",{p_actor:user.id,p_profile:b.profileId,p_kind:b.kind,p_start:b.start,p_basis:b.basis,p_amount:b.amountCents});
+  if(r.error){if(r.error.message==="worker_already_configured")return json({error:"worker_already_configured"},409);if(r.error.message==="invalid_compensation")return json({error:"invalid_compensation"},400);throw Error("configuration_failed")}
+  return json({workerId:r.data,status:"configured"},201);
+ }catch(e){const r=commandCenterError(e);return json({error:r.error},r.status)}
+}
