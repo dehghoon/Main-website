@@ -1,4 +1,5 @@
 import { NextRequest,NextResponse } from "next/server";
+import {createHash} from "node:crypto";
 import { PDFDocument,StandardFonts,rgb } from "pdf-lib";
 import { requireAccountingOwner,accountingHeaders as headers } from "@/lib/command-center/accounting/server";
 import { commandCenterError } from "@/lib/command-center/server";
@@ -10,7 +11,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const integer=(x:unknown):x is number=>typeof x==="number"&&Number.isSafeInteger(x)&&x>=0&&x<=100000000000;
 export async function POST(request:NextRequest){
  try{
-  const {db}=await requireAccountingOwner(request.headers.get("authorization"));
+  const {db,user}=await requireAccountingOwner(request.headers.get("authorization"));
   let b:any;try{const raw=await request.text();if(raw.length>16000)throw Error();b=JSON.parse(raw)}catch{return json({error:"invalid_request"},400)}
   if(!b||!uuid.test(b.profileId??"")||!/^\d{4}-(0[1-9]|1[0-2])$/.test(b.month??"")||!/^\d{4}-\d{2}-\d{2}$/.test(b.payDate??"")||!["full_time","part_time"].includes(b.kind)||!integer(b.annualSalaryCents)||b.annualSalaryCents===0||b.reviewed!==true||typeof b.reference!=="string"||!b.reference.trim()||b.reference.length>200)return json({error:"invalid_payroll_draft"},400);
   const payDate=new Date(b.payDate+"T00:00:00Z");if(!Number.isFinite(payDate.getTime())||payDate.toISOString().slice(0,10)!==b.payDate||b.payDate<b.month+"-01")return json({error:"invalid_pay_date"},400);
@@ -30,6 +31,15 @@ export async function POST(request:NextRequest){
   const minutes=time.data.reduce((n,t)=>n+t.duration_minutes,0);
   let result:ReturnType<typeof buildEmployeePayrollDraft>;
   try{result=buildEmployeePayrollDraft({kind:b.kind,grossCents:monthlySalaryGross(b.annualSalaryCents),date:b.payDate,direct:false,deductions:{incomeTaxCents:b.incomeTaxCents,cppCents:b.cppCents,cpp2Cents:b.cpp2Cents,eiCents:b.eiCents,employerCppCents:b.employerCppCents,employerCpp2Cents:b.employerCpp2Cents,employerEiCents:b.employerEiCents,source:"CRA_PDOC",taxYear:payDate.getUTCFullYear(),reference:b.reference}})}catch{return json({error:"invalid_payroll_amounts"},400)}
+  if(b.action==="save_journal"){
+   // Stable per employee/pay month; changed amounts require an explicit correction workflow.
+   const hex=createHash("sha256").update("linkoteq-payroll-draft-v1:"+b.profileId+":"+b.month).digest("hex");
+   const key=hex.slice(0,8)+"-"+hex.slice(8,12)+"-4"+hex.slice(13,16)+"-8"+hex.slice(17,20)+"-"+hex.slice(20,32);
+   const saved=await db.rpc("accounting_save_journal_draft",{p_actor:user.id,p_key:key,p_date:b.payDate,p_description:"Payroll draft "+b.month+" / "+person.data.full_name+" (owner-entered CRA amounts)",p_lines:result.journal.lines.map(l=>({code:l.accountCode,debit:l.debitCents,credit:l.creditCents}))});
+   if(saved.error){if(saved.error.message==="idempotency_conflict")return json({error:"payroll_draft_exists_with_different_values"},409);throw Error("payroll_draft_save_failed")}
+   if(typeof saved.data!=="string"||!uuid.test(saved.data))throw Error("payroll_draft_save_failed");
+   return json({id:saved.data,status:"draft",posted:false},201);
+  }
   const pdf=await PDFDocument.create();const page=pdf.addPage([612,792]);const font=await pdf.embedFont(StandardFonts.Helvetica);const bold=await pdf.embedFont(StandardFonts.HelveticaBold);
   const safe=(s:string)=>s.replace(/[^\x20-\x7e]/g,"?").slice(0,85);
   let y=742;const text=(s:string,size=11,heavy=false)=>{page.drawText(safe(s),{x:48,y,size,font:heavy?bold:font,color:rgb(.09,.23,.19)});y-=size+10;};
