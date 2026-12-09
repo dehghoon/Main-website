@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import AccountingWaveWriteTest from "./AccountingWaveWriteTest";
 type RecordRow={id:string;name:string;status?:string};
 type LocalAccount={id:string;code:string;name:string};
 type Mapping={account_id:string;wave_account_id:string};
@@ -47,5 +48,5 @@ export default function AccountingWaveIntegration({token,language}:{token:string
  {readVerified&&kind!=="capabilities"&&<><p>{rows.length} records · Page {page} · Read verified</p><div style={{maxHeight:360,overflowY:"auto"}}>{rows.map(r=><p key={r.id}>{r.name}{r.status?" · "+r.status:""}</p>)}</div><button type="button" disabled={busy||page<=1} onClick={()=>void load(kind,page-1)}>Previous</button> <button type="button" disabled={busy||!more||page>=100} onClick={()=>void load(kind,page+1)}>Next</button></>}
  {readVerified&&kind==="accounts"&&local.length>0&&<section><h4>{fa?"نگاشت حساب‌ها":"Account mapping"}</h4><p>{mappings.length} mappings saved. Match only accounts representing the same accounting purpose. Existing mappings cannot be overwritten.</p><label>Linkoteq account<select value={localId} disabled={busy} onChange={e=>{setLocalId(e.target.value);setReviewed(false)}}><option value="">Select local account</option>{local.filter(a=>!mappings.some(m=>m.account_id===a.id)).map(a=><option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}</select></label><label>Wave account<select value={waveId} disabled={busy} onChange={e=>{setWaveId(e.target.value);setReviewed(false)}}><option value="">Select Wave account</option>{rows.filter(a=>!mappings.some(m=>m.wave_account_id===a.id)).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label><label><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> I reviewed the account match.</label><button type="button" disabled={busy||!localId||!waveId||!reviewed} onClick={()=>void save()}>Save account mapping</button></section>}
  {mutations&&<><h4>API schema capabilities</h4>{mutations.length?mutations.map(n=><p key={n}>{n}</p>):<p>No supported names returned.</p>}<p>Schema availability does not establish permission to create a record or plan eligibility.</p></>}
- <p>{fa?"ثبت فاکتور، انتقال سند و پرداخت هنوز فعال نیست.":"Creating invoices, posting journals and payment remain disabled. No Wave mutation is executed."}</p></section>;
+ <AccountingWaveWriteTest token={token} language={language}/><p>{fa?"انتقال نهایی سند و پرداخت هنوز فعال نیست.":"General ledger posting and payment remain disabled."}</p></section>;
 }
