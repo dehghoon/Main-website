@@ -22,11 +22,12 @@ export default function AccountingPayroll({token,language,initialPerson="",initi
  const personMonths=Array.from(new Set((data?.entries??[]).filter(e=>e.userId===person).map(e=>e.workDate.slice(0,7)))).sort().reverse();
  const minutes=context?.rawMinutes??sourceEntries.reduce((n,e)=>n+e.minutes,0);
  function choosePerson(id:string){
+  if(id===person)return;
   setPerson(id);setContext(null);setReviewed(false);setSelected([]);setTimeReviewed(false);setContextError(false);setMessage("");
   const latest=(data?.entries??[]).filter(e=>e.userId===id).map(e=>e.workDate.slice(0,7)).sort().reverse()[0];
   if(latest)setMonth(latest);else setMonth("");
  }
- function chooseMonth(value:string){setMonth(value);setContext(null);setReviewed(false);setSelected([]);setTimeReviewed(false);setContextError(false);setMessage("");}
+ function chooseMonth(value:string){if(value===month)return;setMonth(value);setContext(null);setReviewed(false);setSelected([]);setTimeReviewed(false);setContextError(false);setMessage("");}
 
  async function configure(){
   if(!context||context.worker||!classified||busy)return;
