@@ -12,14 +12,15 @@ export default function AccountingWaveSync({token,language,mode}:{token:string;l
  const [customerId,setCustomer]=useState(""),[productId,setProduct]=useState(""),[invoiceDate,setDate]=useState(""),[dueDate,setDue]=useState(""),[description,setDescription]=useState(""),[amount,setAmount]=useState(""),[noTax,setNoTax]=useState(false);
  const pending=useRef<{key:string;fingerprint:string}|null>(null),lock=useRef(false),generation=useRef(0);
  async function load(signal?:AbortSignal){
+  const g=generation.current;
   const r=await fetch(endpoint,{headers:{Authorization:"Bearer "+token},cache:"no-store",signal});
   const b=await r.json();if(!r.ok||b.businessName!=="Linkoteq"||!Array.isArray(b.accounts)||!Array.isArray(b.drafts))throw Error(b.error||"wave_read_failed");
-  if(!signal?.aborted)setData(b);
+  if(!signal?.aborted&&g===generation.current)setData(b);
  }
  useEffect(()=>{
   const c=new AbortController();generation.current++;setData(null);setMessage("");pending.current=null;setBusy(false);lock.current=false;
   if(token)void load(c.signal).catch(()=>{if(!c.signal.aborted)setMessage(t("Wave workspace unavailable.","فضای کاری Wave در دسترس نیست."))});
-  return()=>c.abort();
+  return()=>{c.abort();generation.current++;};
  },[token]);
  async function action(body:object,onSuccess?:()=>void){
   if(lock.current||!token)return;lock.current=true;setBusy(true);setMessage("");
