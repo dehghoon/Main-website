@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from "react";
 type Named={id:string;name:string};
 type Local=Named&{code:string;account_class:string};
 type Draft={id:string;status:string;wave_invoice_number:string;payload:{customerId:string;productId:string;invoiceDate:string;dueDate:string;description:string;amountCents:number}};
-type WaveData={businessName:string;accounts:Named[];customers:Named[];products:Named[];invoices:{id:string;invoiceNumber:string;status:string;title:string}[];localAccounts:Local[];mappings:{account_id:string;wave_account_id:string;consolidation_reason?:string|null}[];drafts:Draft[];writeEnabled:boolean};
+type WaveData={businessName:string;accounts:Named[];customers:Named[];products:Named[];invoices:{id:string;invoiceNumber:string;status:string;title:string}[];localAccounts:Local[];mappings:{account_id:string;wave_account_id:string;consolidation_reason?:string|null}[];drafts:Draft[];writeEnabled:boolean;verified:{accounts:boolean;customers:boolean;products:boolean;invoices:boolean}};
 const endpoint="/api/admin/access-manager/accounting/wave-sync";
 export default function AccountingWaveSync({token,language,mode}:{token:string;language:"en"|"fa";mode:"sync"|"invoices"}){
  const fa=language==="fa",t=(en:string,f:string)=>fa?f:en;
@@ -20,7 +20,7 @@ export default function AccountingWaveSync({token,language,mode}:{token:string;l
  }
  useEffect(()=>{
   const c=new AbortController();generation.current++;setData(null);setMessage("");pending.current=null;setBusy(false);lock.current=false;
-  if(token)void load(c.signal).catch(()=>{if(!c.signal.aborted)setMessage(t("Wave workspace unavailable.","فضای کاری Wave در دسترس نیست."))});
+  if(token)void load(c.signal).catch(e=>{if(!c.signal.aborted)setMessage(t("Wave workspace unavailable: ","فضای کاری Wave در دسترس نیست: ")+(e instanceof Error?e.message:"request_failed"))});
   return()=>{c.abort();generation.current++;};
  },[token]);
  async function action(body:object,onSuccess?:()=>void){
@@ -48,10 +48,11 @@ export default function AccountingWaveSync({token,language,mode}:{token:string;l
  return <section style={{maxWidth:"100%",overflowWrap:"anywhere"}} lang={language}>
   <h3>{mode==="sync"?t("Wave Sync — Linkoteq only","اتصال Wave — فقط لینکوتک"):t("Invoice drafts","پیش‌نویس فاکتورها")}</h3>
   <p>{t("Personal accounts are not selectable. No payment or invoice sending is supported.","حساب شخصی قابل انتخاب نیست. ارسال فاکتور و ثبت پرداخت پشتیبانی نمی‌شود.")}</p>
-  <button type="button" disabled={busy||!token} onClick={()=>{void load().catch(()=>setMessage(t("Read failed.","خواندن ناموفق بود.")))}}>{t("Refresh","به‌روزرسانی")}</button>
+  <button type="button" disabled={busy||!token} onClick={()=>{setMessage("");void load().catch(e=>setMessage(t("Read failed: ","خواندن ناموفق بود: ")+(e instanceof Error?e.message:"request_failed")))}}>{t("Refresh","به‌روزرسانی")}</button>
   {message&&<p role="status">{message}</p>}
   {!data?<p>{t("Load Wave data to continue.","برای ادامه داده‌های Wave را دریافت کنید.")}</p>:<>
-  <p>{data.businessName} · {data.accounts.length} {t("verified accounts","حساب تأییدشده")} · {data.writeEnabled?t("Draft transfer enabled","انتقال پیش‌نویس فعال"):t("Draft transfer disabled","انتقال پیش‌نویس غیرفعال")}</p>
+  <p>{t("Connected to","متصل به")} {data.businessName} · {data.accounts.length} {t("verified accounts","حساب تأییدشده")} · {data.writeEnabled?t("Draft transfer enabled","انتقال پیش‌نویس فعال"):t("Draft transfer disabled","انتقال پیش‌نویس غیرفعال")}</p>
+  <p role="status">{t("Read status: ","وضعیت خواندن: ")}{(["accounts","customers","products","invoices"] as const).map(k=>k+": "+(data.verified?.[k]?t("connected","متصل"):t("unavailable","در دسترس نیست"))).join(" · ")}</p>
   {mode==="sync"?<>
     <h4>{t("Account mapping (owner confirmation)","نگاشت حساب‌ها با تأیید مالک")}</h4>
     <p>{t("Match accounts by purpose, not just name. Existing mappings cannot be overwritten here.","حساب‌ها را بر اساس ماهیت انتخاب کنید نه فقط نام. نگاشت موجود از اینجا بازنویسی نمی‌شود.")}</p>
@@ -60,10 +61,12 @@ export default function AccountingWaveSync({token,language,mode}:{token:string;l
     {reused&&<label>{t("Consolidation reason (same revenue or expense group only)","دلیل تجمیع (فقط گروه درآمد یا هزینه همسان)")} <input value={reason} maxLength={500} onChange={e=>setReason(e.target.value)}/></label>}
     <button type="button" disabled={busy||!local||!remote||(reused&&reason.trim().length<10)} onClick={()=>{if(window.confirm(t("Confirm account purpose and Wave mapping?","ماهیت حساب و نگاشت به Wave تأیید شود؟")))void action({action:"map",accountId:local,waveAccountId:remote,confirm:true,consolidate:reused,reason:reused?reason:""},()=>{setLocal("");setRemote("");setReason("")})}}>{t("Confirm mapping","تأیید نگاشت")}</button>
     <ul>{data.mappings.map(m=><li key={m.account_id}>{name(data.localAccounts,m.account_id)} → {name(data.accounts,m.wave_account_id)}{m.consolidation_reason?" — "+m.consolidation_reason:""}</li>)}</ul>
-    <h4>{t("Wave invoices (returned page only)","فاکتورهای Wave (فقط صفحه دریافتی)")}</h4>
+    <h4>{t("Wave invoices (returned page only)","فاکتورهای Wave (فقط صفحه دریافتی)")}</h4>{!data.verified?.invoices&&<p role="alert">{t("Invoice read failed; other collections remain usable.","خواندن فاکتورها ناموفق بود؛ سایر اطلاعات قابل استفاده‌اند.")}</p>}
     <ul>{data.invoices.map(i=><li key={i.id}>#{i.invoiceNumber} · {i.status} · {i.title}</li>)}</ul>
     <p>{t("Journal, expense and payroll export remain disabled until their supported Wave operations and reconciliation are verified.","انتقال سند حسابداری، هزینه و حقوق تا تأیید عملیات API و تطبیق غیرفعال است.")}</p>
   </>:<>
+    <ol><li>{t("Select an existing customer and sale product.","مشتری و محصول فروش را انتخاب کنید.")}</li><li>{t("Enter dates, description and amount, then save.","تاریخ، شرح و مبلغ را وارد و ذخیره کنید.")}</li><li>{t("Review and approve the local draft. Transfer remains locked until verified.","پیش‌نویس را بازبینی و تأیید کنید. انتقال تا تأیید فنی قفل است.")}</li></ol>
+    {(!data.verified?.customers||!data.verified?.products)&&<p role="alert">{t("Customer or product read unavailable. Invoice creation is blocked, not silently populated.","خواندن مشتری یا محصول ناموفق است؛ ایجاد فاکتور مسدود است.")}</p>}
     <p>{t("Single-line CAD draft only. Select existing customer and sale product. Taxable invoices are not supported here.","فقط پیش‌نویس تک‌ردیفی CAD با مشتری و محصول فروش موجود. فاکتور مشمول مالیات پشتیبانی نمی‌شود.")}</p>
     <label>{t("Customer","مشتری")} <select value={customerId} onChange={e=>setCustomer(e.target.value)}><option value="">—</option>{data.customers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
     <label>{t("Product","محصول")} <select value={productId} onChange={e=>setProduct(e.target.value)}><option value="">—</option>{data.products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
@@ -72,7 +75,7 @@ export default function AccountingWaveSync({token,language,mode}:{token:string;l
     <label>{t("Description","شرح")} <input maxLength={500} value={description} onChange={e=>setDescription(e.target.value)}/></label>
     <label>{t("Amount CAD","مبلغ CAD")} <input inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
     <label><input type="checkbox" checked={noTax} onChange={e=>setNoTax(e.target.checked)}/>{t("I confirm no sales tax applies.","تأیید می‌کنم مالیات فروش اعمال نمی‌شود.")}</label>
-    <button type="button" disabled={busy||!customerId||!productId||!invoiceDate||!dueDate||!description.trim()||!amount||!noTax} onClick={save}>{t("Save local draft","ذخیره پیش‌نویس داخلی")}</button>
+    <button type="button" disabled={busy||!data.verified?.customers||!data.verified?.products||!customerId||!productId||!invoiceDate||!dueDate||!description.trim()||!amount||!noTax} onClick={save}>{t("Save local draft","ذخیره پیش‌نویس داخلی")}</button>
     <h4>{t("Local drafts","پیش‌نویس‌های داخلی")}</h4>
     {data.drafts.map(d=><article key={d.id} style={{border:"1px solid #aaa",padding:12,marginBottom:8}}>
      <strong>{d.wave_invoice_number} · {d.status}</strong>
