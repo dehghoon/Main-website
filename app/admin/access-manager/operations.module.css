@@ -68,3 +68,25 @@
 .languageSwitcher button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 /* Readability improvements on the existing layout; preserve every original view. */
 .workspace{font-size:16px;line-height:1.75}.workspace small,.workspace .agent,.hero span{font-size:14px}.flow li{padding:16px;gap:10px;line-height:1.7}.toolPicker{gap:10px}.toolPicker button{min-height:44px}.panel{margin-block:18px}.record{margin-top:18px}.next{padding:16px;line-height:1.8}.stepDetails summary{cursor:pointer;min-height:32px;font-size:14px;color:#145f9e}.stepDetails p{font-size:14px;margin-block:8px 0}.observation{line-height:1.9}.workspace summary:focus-visible{outline:3px solid #237bb9;outline-offset:3px}.mainNav button{font-size:14px;min-height:44px}@media(max-width:600px){.flow li{flex-basis:100%}}
+
+/* Accounting must not contribute its intrinsic desktop width to the grid shell. */
+.accountingShell { width:100%; max-width:100%; min-width:0; box-sizing:border-box; }
+.accountingCard { min-width:0; max-width:100%; box-sizing:border-box; }
+.accountingWorkspace { width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow-wrap:anywhere; font-size:16px; line-height:1.55; }
+.accountingWorkspace *, .accountingWorkspace *::before, .accountingWorkspace *::after { box-sizing:border-box; }
+.accountingWorkspace section, .accountingWorkspace fieldset, .accountingWorkspace article { min-width:0; max-width:100%; }
+.accountingWorkspace input, .accountingWorkspace select, .accountingWorkspace textarea { min-width:0; max-width:100%; font-size:16px; min-height:44px; }
+.accountingWorkspace button { min-height:44px; max-width:100%; border:1px solid #c9d8d1; border-radius:9px; padding:10px 12px; background:#fff; color:#173931; font:inherit; cursor:pointer; white-space:normal; overflow-wrap:anywhere; }
+.accountingWorkspace button[aria-pressed=true], .accountingWorkspace .accountingPrimary { background:#174d40; color:#fff; border-color:#174d40; }
+.accountingWorkspace button:disabled { opacity:.55; cursor:not-allowed; }
+.accountingNav { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); gap:8px; width:100%; min-width:0; margin:12px 0 18px; }
+.accountingActions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); gap:8px; margin:12px 0; }
+.accountingWorkspace label { display:block; margin-block:8px; }
+@media(max-width:600px) {
+ .accountingShell { padding-inline:8px !important; }
+ .accountingCard { padding:14px !important; }
+ .accountingShell .mainNav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+ .accountingShell .mainNav button { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+ .accountingNav { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .accountingWorkspace h2 { font-size:24px; }
+}
