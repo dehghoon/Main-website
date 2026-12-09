@@ -51,6 +51,6 @@ export default function AccountingTimesheet({token,language,overview=false}:{tok
         {!rows.length&&<p>{fa?"رکوردی برای این فیلتر وجود ندارد.":"No entries for this filter."}</p>}
       </>}
     </>}
-    <p><a href="https://timesheet.linkoteq.com/">{fa?"باز کردن تایم‌شیت":"Open Timesheet"}</a></p>
+    <p><a href="/blog/login?next=timesheet">{fa?"باز کردن تایم‌شیت":"Open Timesheet"}</a></p>
   </section>;
 }
