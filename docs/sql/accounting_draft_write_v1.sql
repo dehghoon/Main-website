@@ -4,7 +4,7 @@ create function public.accounting_save_journal_draft(p_actor uuid,p_key uuid,p_d
 returns uuid language plpgsql security invoker set search_path='' as $$
 declare v_id uuid; v_request jsonb; v_existing jsonb; v_count integer; v_debit numeric; v_credit numeric;
 begin
- if not exists(select 1 from public.accounting_role_grants g join auth.users u on u.id=g.user_id where g.user_id=p_actor and g.role='owner' and u.email_confirmed_at is not null) then raise exception 'owner_required'; end if;
+ if not exists(select 1 from public.accounting_role_grants g where g.user_id=p_actor and g.role='owner') then raise exception 'owner_required'; end if;
  if p_key is null or p_date is null or p_description is null or length(trim(p_description)) not between 1 and 500 or jsonb_typeof(p_lines) is distinct from 'array' then raise exception 'invalid_draft'; end if;
  if jsonb_array_length(p_lines) not between 2 and 100 then raise exception 'invalid_line_count'; end if;
  if exists(select 1 from public.accounting_periods where p_date between start_date and end_date and status<>'open') then raise exception 'period_locked'; end if;
