@@ -34,7 +34,8 @@ export function validateYtd(y:YtdState,r:ContributionRateSet,payDate:string,p:nu
 export function calculateRegularContributionShadow(i:ShadowInput){
  if(!i||i.province!=="ON"||i.regularCashOnly!==true||i.fullYearEligibility!==true||i.standardEmployerEi!==true||i.historyReviewed!==true||!ref(i.historyReference)||!["subject","exempt"].includes(i.cppStatus)||!["subject","exempt"].includes(i.eiStatus))throw Error("unsupported_or_unreviewed_payroll");
  if((i.cppStatus==="exempt"||i.eiStatus==="exempt")&&!ref(i.exemptionReference))throw Error("exemption_reference_required");
- const p=periods[i.frequency];if(!p)throw Error("unsupported_frequency");
+ if(!Object.prototype.hasOwnProperty.call(periods,i.frequency))throw Error("unsupported_frequency");
+ const p=periods[i.frequency];
  const r=selectContributionRates(i.payDate),gross=requireCents(i.grossCents),y=i.ytd;
  if(gross===0)throw Error("zero_regular_pay");
  validateYtd(y,r,i.payDate,p);
@@ -48,7 +49,7 @@ export function calculateRegularContributionShadow(i:ShadowInput){
  const cumulative=addMoney(y.pensionableCents,pensionable);
  const cpp2=Math.min(r.cpp2Max-y.cpp2Cents,multiplyRate(band(cumulative)-band(y.pensionableCents),r.cpp2Ppm));
  const ei=Math.min(r.eiMax-y.eiCents,multiplyRate(insurable,r.eiPpm));
- const employerEi=Math.min(r.employerEiMax-y.employerEiCents,safeNumber(roundRatio(BigInt(ei)*14n,10n)));
+ const employerEi=Math.min(r.employerEiMax-y.employerEiCents,safeNumber(roundRatio(BigInt(ei)*BigInt(14),BigInt(10))));
  const employerCpp=cpp,employerCpp2=cpp2;
  const employeeContributions=addMoney(cpp,cpp2,ei);
  if(employeeContributions>gross)throw Error("contributions_exceed_gross");

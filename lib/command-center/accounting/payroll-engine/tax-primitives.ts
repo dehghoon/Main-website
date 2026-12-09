@@ -3,7 +3,7 @@
 // The application cannot use their output for payroll until the official rate
 // tables, annualization factors and independently captured fixtures are supplied.
 import {requireCents,roundRatio,safeNumber} from "./money";
-const scale=1_000_000n;
+const scale=BigInt(1_000_000);
 export type TaxBand={lowerCents:number;ratePpm:number;constantCents:number};
 export type SurtaxBand={thresholdCents:number;ratePpm:number};
 export type PremiumBand={lowerCents:number;floorCents:number;capCents:number;ratePpm:number};
@@ -12,7 +12,7 @@ const q=(n:number)=>BigInt(requireCents(n))*scale;
 function checkOrdered<T>(rows:readonly T[],key:(x:T)=>number){
  if(!rows.length||rows.some((x,i)=>{requireCents(key(x));return i>0&&key(x)<=key(rows[i-1]);}))throw Error("invalid_tax_bands");
 }
-const nonnegative=(n:bigint)=>n>0n?n:0n;
+const nonnegative=(n:bigint)=>n>BigInt(0)?n:BigInt(0);
 const min=(a:bigint,b:bigint)=>a<b?a:b;
 // Returns scaled annual tax before credits; preserves sub-cent intermediates.
 export function bracketTax(income:number,bands:readonly TaxBand[]):bigint{
@@ -24,13 +24,13 @@ export function bracketTax(income:number,bands:readonly TaxBand[]):bigint{
 }
 export function credit(amount:number,creditRatePpm:number){return BigInt(requireCents(amount))*rate(creditRatePpm);}
 export function annualSurtax(basicTax:bigint,bands:readonly SurtaxBand[]):bigint{
- if(basicTax<0n)throw Error("invalid_basic_tax");
+ if(basicTax<BigInt(0))throw Error("invalid_basic_tax");
  checkOrdered(bands,b=>b.thresholdCents);
- return bands.reduce((sum,b)=>sum+nonnegative(basicTax-q(b.thresholdCents))*rate(b.ratePpm)/scale,0n);
+ return bands.reduce((sum,b)=>sum+nonnegative(basicTax-q(b.thresholdCents))*rate(b.ratePpm)/scale,BigInt(0));
 }
 export function annualReduction(taxWithSurtax:bigint,verifiedReductionBaseCents:number){
- if(taxWithSurtax<0n)throw Error("invalid_basic_tax");
- return min(taxWithSurtax,nonnegative(2n*q(verifiedReductionBaseCents)-taxWithSurtax));
+ if(taxWithSurtax<BigInt(0))throw Error("invalid_basic_tax");
+ return min(taxWithSurtax,nonnegative(BigInt(2)*q(verifiedReductionBaseCents)-taxWithSurtax));
 }
 export function annualPremium(income:number,bands:readonly PremiumBand[]):bigint{
  requireCents(income);checkOrdered(bands,b=>b.lowerCents);if(bands[0].lowerCents!==0)throw Error("missing_zero_premium_band");
@@ -58,6 +58,6 @@ export function periodicTaxCents(annualScaled:bigint,payPeriods:number){
  return safeNumber(roundRatio(annualScaled,scale*BigInt(payPeriods)));
 }
 export function differentialTaxCents(withBonus:bigint,withoutBonus:bigint){
- if(withBonus<0n||withoutBonus<0n)throw Error("invalid_tax_projection");
+ if(withBonus<BigInt(0)||withoutBonus<BigInt(0))throw Error("invalid_tax_projection");
  return safeNumber(roundRatio(nonnegative(withBonus-withoutBonus),scale));
 }
