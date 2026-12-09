@@ -18,17 +18,19 @@ const messages: Record<string, [string, string]> = {
 };
 function WaveConnection({token, language}: {token: string; language: "en" | "fa"}) {
   const [result, setResult] = useState<Probe | null>(null);
+  const [businesses,setBusinesses]=useState<string[]|null>(null);
+  const [businessError,setBusinessError]=useState(false);
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   useEffect(() => {
-    setResult(null); setBusy(false);
+    setResult(null); setBusy(false); setBusinesses(null); setBusinessError(false);
     return () => { active.current?.abort(); active.current = null; };
   }, [token]);
   const fa = language === "fa";
   async function check() {
     if (!token || active.current) return;
     const controller = new AbortController();
-    active.current = controller; setBusy(true); setResult(null);
+    active.current = controller; setBusy(true); setResult(null); setBusinesses(null); setBusinessError(false);
     try {
       const response = await fetch("/api/admin/access-manager/accounting/wave-probe", {
         headers: {Authorization: "Bearer " + token}, cache: "no-store", signal: controller.signal,
@@ -38,6 +40,14 @@ function WaveConnection({token, language}: {token: string; language: "en" | "fa"
       if (response.status === 401 || response.status === 403) setResult({status: "request_failed"});
       else setResult({status: typeof data.status === "string" ? data.status : "request_failed",
         businessesReturned: data.businessesReturned, upstreamStatus: data.upstreamStatus});
+      if(data.status==="business_read_verified"){
+        try{
+          const list=await fetch("/api/admin/access-manager/accounting/wave-businesses",{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:controller.signal});
+          const b=await list.json();
+          if(!list.ok||!Array.isArray(b.businesses)||!b.businesses.every((x:any)=>typeof x.name==="string"))throw Error();
+          if(active.current===controller)setBusinesses(b.businesses.map((x:any)=>x.name));
+        }catch{if(active.current===controller&&!controller.signal.aborted)setBusinessError(true);}
+      }
     } catch {
       if (active.current === controller && !controller.signal.aborted) setResult({status: "request_failed"});
     } finally {
@@ -54,7 +64,12 @@ function WaveConnection({token, language}: {token: string; language: "en" | "fa"
       {typeof result.businessesReturned === "number" && <p>{fa ? "تعداد شرکت‌های بازگشتی (حداکثر ۱۰): " : "Businesses returned (up to 10): "}{result.businessesReturned}</p>}
       {typeof result.upstreamStatus === "number" && <p>HTTP {result.upstreamStatus}</p>}
     </div>}
-    <p>{fa ? "دسترسی نوشتن، حساب‌های مالی، فاکتورها و وضعیت پلن هنوز آزمایش نشده‌اند." : "Write access, financial accounts, invoices, and plan eligibility have not yet been tested."}</p>
+    {businesses&&<><h4>{fa?"شرکت‌های قابل دسترسی در Wave":"Accessible Wave businesses"}</h4><ul>{businesses.map((name,i)=><li key={i}>{name}</li>)}</ul></>}
+    {businessError&&<p role="alert">{fa?"خواندن نام شرکت‌ها ناموفق بود.":"Unable to read business names."}</p>}
+    <h4>{fa?"گردش ارتباط حسابداری":"Accounting integration workflow"}</h4>
+    <ol><li>{fa?"ثبت پیش‌نویس سند و پیوست در Linkoteq":"Create journal draft and receipt in Linkoteq"}</li><li>{fa?"تأیید Business صحیح و نگاشت حساب‌ها (هنوز فعال نیست)":"Confirm Wave business and map accounts (not enabled)"}</li><li>{fa?"تأیید سند و انتقال به Wave (غیرفعال)":"Approve and transfer to Wave (disabled)"}</li><li>{fa?"تطبیق نتیجه با دفتر Wave (غیرفعال)":"Reconcile with Wave ledger (disabled)"}</li></ol>
+    <p>{fa?"اتصال فعلاً فقط خواندنی است. حساب‌های مالی، فاکتورها، مجوز نوشتن و وضعیت پلن هنوز آزمایش نشده‌اند.":"Connection is read-only. Financial accounts, invoices, write permission and plan eligibility have not yet been tested."}</p>
+    <p><a href="https://my.waveapps.com/" target="_blank" rel="noreferrer">{fa?"باز کردن Wave":"Open Wave"}</a></p>
   </section>;
 }
 
