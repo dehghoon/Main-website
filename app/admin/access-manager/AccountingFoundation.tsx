@@ -1,5 +1,5 @@
 "use client";
-import {useState,useEffect} from "react";
+import {useState,useEffect,useRef} from "react";
 import {validateJournal,monthlySalaryGross,type JournalLine} from "@/lib/command-center/accounting/ledger";
 const money=(c:number)=>(c/100).toFixed(2);
 function cents(s:string):number {
@@ -33,6 +33,46 @@ export default function AccountingFoundation({language,mode,token}:{language:"en
  const [currency,setCurrency]=useState<"CAD"|"USD">("CAD");
  const [rows,setRows]=useState([blank(),blank()]);
  const [checked,setChecked]=useState<string|null>(null);
+ const [saved,setSaved]=useState<string|null>(null);
+ const [busy,setBusy]=useState(false);
+ const [documents,setDocuments]=useState<{id:string;document_date:string;description:string;currency:string;status:string;accounting_lines:{debit_cents:number;credit_cents:number}[]}[]|null>(null);
+ const [listError,setListError]=useState(false);
+ const [refresh,setRefresh]=useState(0);
+ const attempt=useRef<{key:string;fingerprint:string}|null>(null);
+ useEffect(()=>{
+  if(mode!=="journal"||!token)return;
+  const controller=new AbortController();
+  setDocuments(null);setListError(false);
+  async function load(){
+   try{const r=await fetch("/api/admin/access-manager/accounting/documents",{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:controller.signal});const b=await r.json();if(!r.ok||!Array.isArray(b.documents))throw Error();if(!controller.signal.aborted)setDocuments(b.documents)}
+   catch{if(!controller.signal.aborted)setListError(true)}
+  }
+  void load();return()=>controller.abort();
+ },[mode,token,refresh]);
+ function draftLines():JournalLine[]{return rows.map(r=>({accountCode:r.accountCode,debitCents:cents(r.debit||"0"),creditCents:cents(r.credit||"0")}))}
+ async function save(){
+  if(busy||saved||!token)return;
+  setBusy(true);setChecked(null);
+  try{
+   if(currency!=="CAD")throw Error("CAD only");
+   const lines=draftLines();
+   validateJournal({date,description,currency,lines});
+   const payload={date,description:description.trim(),currency,lines:lines.map(l=>({code:l.accountCode,debit:l.debitCents,credit:l.creditCents}))};
+   const fingerprint=JSON.stringify(payload);
+   if(attempt.current&&attempt.current.fingerprint!==fingerprint){setChecked(fa?"ابتدا نتیجه تلاش قبلی را با همان اطلاعات بررسی کنید.":"Retry the unchanged draft first to resolve the previous attempt.");return}
+   if(!attempt.current)attempt.current={key:crypto.randomUUID(),fingerprint};
+   const response=await fetch("/api/admin/access-manager/accounting/documents",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({...payload,key:attempt.current.key})});
+   const b=await response.json();
+   if(!response.ok||b.status!=="draft"||typeof b.id!=="string"){
+    if(response.status===400){attempt.current=null;setChecked(fa?"سند نامعتبر یا دوره بسته است.":"Draft invalid or period locked.");return}
+    throw Error("save_failed")
+   }
+   setSaved(b.id);setChecked(fa?"پیش‌نویس در دیتابیس ذخیره شد.":"Draft saved to database.");setRefresh(n=>n+1);
+  }catch{setChecked(fa?"ذخیره تأیید نشد؛ همان اطلاعات را دوباره امتحان کنید.":"Save not confirmed; retry the unchanged information.")}
+  finally{setBusy(false)}
+ }
+ function newDraft(){attempt.current=null;setSaved(null);setRows([blank(),blank()]);setDate("");setDescription("");setChecked(null);}
+
  const [annual,setAnnual]=useState("");
  const [kind,setKind]=useState("full_time");
  const [gross,setGross]=useState<number|null>(null);
@@ -44,9 +84,15 @@ export default function AccountingFoundation({language,mode,token}:{language:"en
  if(mode!=="payroll"&&!accounts)return <p role={chartError?"alert":"status"}>{chartError?(fa?"کدینگ دیتابیس در دسترس نیست.":"Database chart is unavailable."):(fa?"در حال خواندن حساب‌ها…":"Loading accounts…")}</p>;
  if(mode==="chart")return <section><h3>{fa?"کدینگ حساب‌ها":"Chart of accounts"}</h3><p>{accounts!.length} {fa?"حساب ثبت‌شده در دیتابیس؛ نگاشت Wave هنوز انجام نشده.":"accounts stored in database; Wave mapping not yet configured."}</p>{Array.from(new Set(accounts!.map(a=>a.account_group))).map(group=><details key={group} style={{margin:"12px 0"}}><summary>{group}</summary>{accounts!.filter(a=>a.account_group===group).map(a=><p key={a.id}>{a.code} — {a.name}</p>)}</details>)}</section>;
  if(mode==="payroll")return <section><h3>{fa?"پیش‌نمایش حقوق ماهانه":"Monthly salary preview"}</h3><label>{fa?"نوع همکاری":"Employment type"}<select style={field} value={kind} onChange={e=>{setKind(e.target.value);setGross(null);setSalaryError(false)}}><option value="full_time">Full-time employee</option><option value="part_time">Part-time employee</option><option value="contractor">Independent contractor</option></select></label>{kind==="contractor"?<p>{fa?"پیمانکار مستقل واقعی از مسیر صورتحساب پیمانکار و حساب پرداختنی ثبت می‌شود؛ وضعیت طبقه‌بندی و استثناهای قانونی باید بررسی شوند.":"Genuine independent contractors use vendor invoices/accounts payable. Classification and statutory exceptions must be reviewed."}</p>:<><label>{fa?"حقوق سالانه توافق‌شده (CAD)":"Agreed annual salary (CAD)"}<input style={field} inputMode="decimal" value={annual} onChange={e=>{setAnnual(e.target.value);setGross(null);setSalaryError(false)}}/></label><button type="button" onClick={()=>{try{setGross(monthlySalaryGross(cents(annual)));setSalaryError(false)}catch{setGross(null);setSalaryError(true)}}}>{fa?"محاسبه ناخالص ماه کامل":"Calculate full-month gross"}</button>{salaryError&&<p role="alert">Invalid annual salary.</p>}{gross!==null&&<p role="status">CAD {money(gross)} — {fa?"ناخالص قبل از کسورات":"gross before deductions"}</p>}<p>{fa?"این پیش‌نمایش برای ماه کامل و حقوق ثابت است. کسورات CRA، تعطیلات، اضافه‌کاری، مرخصی، تعدیل و فیش نهایی هنوز فعال نیستند.":"Full-month fixed-salary preview only. CRA deductions, holiday/overtime/vacation, adjustments and final pay statements are not enabled."}</p></>}</section>;
- return <section><h3>{fa?"پیش‌نویس سند دوطرفه":"Double-entry journal draft"}</h3><p>{fa?"فقط کنترل توازن؛ ذخیره، آپلود رسید و ثبت نهایی هنوز فعال نیست.":"Balance validation only; saving, receipt upload and posting are not enabled."}</p>
- <label>{fa?"تاریخ":"Date"}<input style={field} type="date" value={date} onChange={e=>{setDate(e.target.value);setChecked(null)}}/></label><label>{fa?"شرح":"Description"}<input style={field} value={description} onChange={e=>{setDescription(e.target.value);setChecked(null)}}/></label><label>{fa?"ارز":"Currency"}<select style={field} value={currency} onChange={e=>{setCurrency(e.target.value as "CAD"|"USD");setChecked(null)}}><option>CAD</option><option>USD</option></select></label>
+ return <section><h3>{fa?"پیش‌نویس سند دوطرفه":"Double-entry journal draft"}</h3><p>{fa?"ذخیره پیش‌نویس CAD فعال است؛ ثبت نهایی و انتقال به Wave غیرفعال است.":"CAD draft saving is available; final posting and Wave transfer are disabled."}</p>
+ <fieldset disabled={busy||!!saved||!!attempt.current} style={{border:0,padding:0,minWidth:0}}><label>{fa?"تاریخ":"Date"}<input style={field} type="date" value={date} onChange={e=>{setDate(e.target.value);setChecked(null)}}/></label><label>{fa?"شرح":"Description"}<input style={field} value={description} onChange={e=>{setDescription(e.target.value);setChecked(null)}}/></label><label>{fa?"ارز":"Currency"}<select style={field} value={currency} onChange={e=>{setCurrency(e.target.value as "CAD"|"USD");setChecked(null)}}><option>CAD</option><option disabled>USD</option></select></label>
  {rows.map((row,i)=><fieldset key={i} style={{border:"1px solid #ccd8e0",borderRadius:8,minWidth:0,margin:"10px 0"}}><legend>{fa?"ردیف":"Line"} {i+1}</legend><label>{fa?"حساب":"Account"}<select style={field} value={row.accountCode} onChange={e=>edit(i,"accountCode",e.target.value)}><option value="">Select account</option>{accounts!.filter(a=>a.is_active&&a.is_postable).map(a=><option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}</select></label><label>{fa?"بدهکار":"Debit"}<input style={field} inputMode="decimal" value={row.debit} onChange={e=>edit(i,"debit",e.target.value)}/></label><label>{fa?"بستانکار":"Credit"}<input style={field} inputMode="decimal" value={row.credit} onChange={e=>edit(i,"credit",e.target.value)}/></label>{rows.length>2&&<button type="button" onClick={()=>{setRows(r=>r.filter((_,j)=>j!==i));setChecked(null)}}>Remove</button>}</fieldset>)}
- <button type="button" onClick={()=>{setRows(r=>[...r,blank()]);setChecked(null)}}>{fa?"افزودن ردیف":"Add line"}</button> <button type="button" onClick={()=>{try{const lines:JournalLine[]=rows.map(r=>({accountCode:r.accountCode,debitCents:cents(r.debit||"0"),creditCents:cents(r.credit||"0")}));const totals=validateJournal({date,description,currency,lines});setChecked((fa?"سند متوازن است: ":"Balanced draft: ")+currency+" "+money(totals.debitCents))}catch{setChecked(fa?"اطلاعات نامعتبر یا سند نامتوازن است.":"Invalid or unbalanced journal.")}}}>{fa?"کنترل سند":"Validate draft"}</button>{checked&&<p role="status">{checked}</p>}
+ <button type="button" onClick={()=>{setRows(r=>[...r,blank()]);setChecked(null)}}>{fa?"افزودن ردیف":"Add line"}</button> <button type="button" onClick={()=>{try{const lines:JournalLine[]=rows.map(r=>({accountCode:r.accountCode,debitCents:cents(r.debit||"0"),creditCents:cents(r.credit||"0")}));const totals=validateJournal({date,description,currency,lines});setChecked((fa?"سند متوازن است: ":"Balanced draft: ")+currency+" "+money(totals.debitCents))}catch{setChecked(fa?"اطلاعات نامعتبر یا سند نامتوازن است.":"Invalid or unbalanced journal.")}}}>{fa?"کنترل سند":"Validate draft"}</button></fieldset>
+ <button type="button" disabled={busy||!!saved} onClick={()=>void save()}>{busy?(fa?"در حال ذخیره…":"Saving…"):(fa?"ذخیره پیش‌نویس":"Save draft")}</button>
+ {saved&&<button type="button" onClick={newDraft}>{fa?"سند جدید":"New draft"}</button>}
+ {checked&&<p role="status">{checked}</p>}
+ <h4>{fa?"اسناد ذخیره‌شده":"Saved drafts"}</h4><button type="button" onClick={()=>setRefresh(n=>n+1)}>{fa?"بروزرسانی":"Refresh drafts"}</button>
+ {listError?<p role="alert">{fa?"خواندن اسناد ناموفق بود.":"Unable to load saved drafts."}</p>:!documents?<p role="status">Loading…</p>:documents.length===0?<p>{fa?"هنوز سندی ذخیره نشده است.":"No saved drafts yet."}</p>:documents.map(d=><article key={d.id} style={{border:"1px solid #ccd8e0",padding:12,borderRadius:8,margin:"8px 0",overflowWrap:"anywhere"}}><strong>{d.description}</strong><p>{d.document_date} · {d.status} · {d.currency} {money(d.accounting_lines.reduce((sum,l)=>sum+Number(l.debit_cents),0))}</p></article>)}
+ <p>{fa?"حداکثر ۱۰۰ سند اخیر نمایش داده می‌شود.":"Showing up to 100 most recent drafts."}</p>
  </section>;
 }
