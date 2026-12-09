@@ -34,7 +34,8 @@ export type EmploymentKind="full_time"|"part_time"|"contractor";
 // No automatic tax estimate: official CRA calculation inputs must be verified.
 export function monthlySalaryGross(annualSalaryCents:number,paidFractionNumerator=1,paidFractionDenominator=1){
  if(![annualSalaryCents,paidFractionNumerator,paidFractionDenominator].every(Number.isSafeInteger)||annualSalaryCents<0||paidFractionNumerator<0||paidFractionDenominator<=0||paidFractionNumerator>paidFractionDenominator)throw Error("invalid_salary");
- const result=(BigInt(annualSalaryCents)*BigInt(paidFractionNumerator)*2n+12n*BigInt(paidFractionDenominator))/(24n*BigInt(paidFractionDenominator));
+ const result=(BigInt(annualSalaryCents)*BigInt(paidFractionNumerator)*BigInt(2)+BigInt(12)*BigInt(paidFractionDenominator))/(BigInt(24)*BigInt(paidFractionDenominator));
+ if(result>BigInt(Number.MAX_SAFE_INTEGER))throw Error("salary_overflow");
  return Number(result);
 }
 export type VerifiedDeductions={incomeTaxCents:number;cppCents:number;cpp2Cents:number;eiCents:number;employerCppCents:number;employerCpp2Cents:number;employerEiCents:number;source:"CRA_PDOC"|"verified_payroll_provider";taxYear:number;reference:string};
