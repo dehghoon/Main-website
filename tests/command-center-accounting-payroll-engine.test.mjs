@@ -181,3 +181,19 @@ test('opening planner requires documented actual dates, exact cents, valid caps 
  assert.throws(()=>buildOpeningEvent(worker,'2026-12-31',y,0,hash,'2026-12-09'),/future_opening/);
  assert.throws(()=>buildOpeningEvent(worker,'2026-12-31',{...y,lastPayDate:'2026-11-30'},10001,hash,'2026-12-09'),/invalid_opening_totals/);
 });
+
+test('nonperiodic differential uses both federal and Ontario annual projections; explicit credits and threshold guards',()=>{
+ const {calculateBonusDifferentialProjection:b}=load('bonus-projection');
+ const c={federalMode:'basic',federalClaimCents:0,ontarioMode:'basic',ontarioClaimCents:0,baseCppCreditCents:351945,eiCreditCents:112307,employmentCreditCents:150100,eligibleDependants:0};
+ const x={payDate:'2026-07-31',regularMethodReviewed:true,creditsReviewed:true,lowIncomeRuleExcluded:true,payPeriods:12,regularCents:1250000,bonusCents:100000,enhancedCppTotalCents:0,priorNetBonusCents:0,regularOtherDeductionsCents:0,currentBonusOtherDeductionsCents:0,annualAuthorizedDeductionsCents:0,withoutBonusCredits:c,withBonusCredits:c};
+ const r=b(x);assert.equal(r.canFinalize,false);assert.equal(r.verification,'RESEARCH_ONLY_NOT_PDOC_VERIFIED');assert.ok(r.bonusIncomeTaxCents>26000);assert.ok(BigInt(r.federalDelta.numerator)>0n);assert.ok(BigInt(r.ontarioDelta.numerator)>0n);
+ assert.throws(()=>b({...x,regularCents:1000}),/bonus_low_income_rule_unvalidated/);assert.throws(()=>b({...x,lowIncomeRuleExcluded:false}),/reviewed_bonus_scope_required/);assert.throws(()=>b({...x,withBonusCredits:{...c,baseCppCreditCents:351946}}),/invalid_bonus_credits/);
+});
+test('PDOC comparison matches cents exactly and reports even one cent mismatch; synthetic test is not evidence',()=>{
+ const {compareRegularFixture:compare,expectedKeys}=load('pdoc-compare');
+ const i=input({grossCents:600000}),p=tp(),a=rt.calculateRegularTaxShadow(i,p);
+ const expected=Object.fromEntries(expectedKeys.map(k=>[k,a[k]])),f={id:'synthetic-only',edition:123,caseFamilies:['regular_pay'],input:i,taxProfile:p,expected};
+ assert.equal(compare(f).matched,true);assert.equal(compare(f).canFinalize,false);
+ const bad=compare({...f,expected:{...expected,incomeTaxCents:expected.incomeTaxCents+1}});assert.deepEqual(bad.differences,[{field:'incomeTaxCents',actual:expected.incomeTaxCents,expected:expected.incomeTaxCents+1,delta:-1}]);
+ assert.throws(()=>compare({...f,edition:124}),/fixture_edition_mismatch/);assert.throws(()=>compare({...f,expected:{...expected,netPayCents:null}}));
+});
