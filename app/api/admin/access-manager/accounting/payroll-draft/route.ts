@@ -5,6 +5,7 @@ import { requireAccountingOwner,accountingHeaders as headers } from "@/lib/comma
 import { commandCenterError } from "@/lib/command-center/server";
 import { buildEmployeePayrollDraft,monthlySalaryGross } from "@/lib/command-center/accounting/ledger";
 import { calculateRegularContributionShadow } from "@/lib/command-center/accounting/payroll-engine/contributions";
+import { calculateRegularTaxShadow } from "@/lib/command-center/accounting/payroll-engine/regular-tax";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers});
@@ -47,7 +48,8 @@ export async function POST(request:NextRequest){
   if(shadow){
    try{
     const s=b.shadow;
-    const result=calculateRegularContributionShadow({payDate:b.payDate,frequency:"monthly",province:"ON",grossCents:gross,cppStatus:s?.cppStatus,eiStatus:s?.eiStatus,exemptionReference:s?.exemptionReference,historyReference:s?.historyReference,historyReviewed:s?.historyReviewed,regularCashOnly:s?.regularCashOnly,fullYearEligibility:s?.fullYearEligibility,standardEmployerEi:s?.standardEmployerEi,ytd:s?.ytd});
+    const input:Parameters<typeof calculateRegularContributionShadow>[0]={payDate:b.payDate,frequency:"monthly",province:"ON",grossCents:gross,cppStatus:s?.cppStatus,eiStatus:s?.eiStatus,exemptionReference:s?.exemptionReference,historyReference:s?.historyReference,historyReviewed:s?.historyReviewed,regularCashOnly:s?.regularCashOnly,fullYearEligibility:s?.fullYearEligibility,standardEmployerEi:s?.standardEmployerEi,ytd:s?.ytd};
+    const result=s?.taxProfile===undefined?calculateRegularContributionShadow(input):calculateRegularTaxShadow(input,s.taxProfile);
     return json(result);
    }catch(e){const error=e instanceof Error?e.message:"invalid_shadow_input";return json({error:/^[a-z_]+$/.test(error)?error:"invalid_shadow_input"},400);}
   }

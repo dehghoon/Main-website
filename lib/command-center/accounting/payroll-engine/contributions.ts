@@ -1,7 +1,8 @@
 import {addMoney,requireCents,multiplyRate,roundRatio,safeNumber} from "./money";
 import {selectContributionRates,validDate,type ContributionRateSet} from "./rates";
-export type Frequency="weekly"|"biweekly"|"semimonthly"|"monthly";
-const periods:Record<Frequency,number>={weekly:52,biweekly:26,semimonthly:24,monthly:12};
+export type Frequency="weekly"|"weekly53"|"biweekly"|"biweekly27"|"semimonthly"|"monthly";
+const periods:Record<Frequency,number>={weekly:52,weekly53:53,biweekly:26,biweekly27:27,semimonthly:24,monthly:12};
+export function payPeriods(f:Frequency){if(!Object.prototype.hasOwnProperty.call(periods,f))throw Error("unsupported_frequency");return periods[f];}
 export type YtdState={
  year:number;payCount:number;lastPayDate:string|null;
  grossCents:number;pensionableCents:number;insurableCents:number;
@@ -34,8 +35,7 @@ export function validateYtd(y:YtdState,r:ContributionRateSet,payDate:string,p:nu
 export function calculateRegularContributionShadow(i:ShadowInput){
  if(!i||i.province!=="ON"||i.regularCashOnly!==true||i.fullYearEligibility!==true||i.standardEmployerEi!==true||i.historyReviewed!==true||!ref(i.historyReference)||!["subject","exempt"].includes(i.cppStatus)||!["subject","exempt"].includes(i.eiStatus))throw Error("unsupported_or_unreviewed_payroll");
  if((i.cppStatus==="exempt"||i.eiStatus==="exempt")&&!ref(i.exemptionReference))throw Error("exemption_reference_required");
- if(!Object.prototype.hasOwnProperty.call(periods,i.frequency))throw Error("unsupported_frequency");
- const p=periods[i.frequency];
+ const p=payPeriods(i.frequency);
  const r=selectContributionRates(i.payDate),gross=requireCents(i.grossCents),y=i.ytd;
  if(gross===0)throw Error("zero_regular_pay");
  validateYtd(y,r,i.payDate,p);
@@ -54,5 +54,5 @@ export function calculateRegularContributionShadow(i:ShadowInput){
  const employeeContributions=addMoney(cpp,cpp2,ei);
  if(employeeContributions>gross)throw Error("contributions_exceed_gross");
  const nextYtd:YtdState={year:r.year,payCount:y.payCount+1,lastPayDate:i.payDate,grossCents:addMoney(y.grossCents,gross),pensionableCents:cumulative,insurableCents:addMoney(y.insurableCents,insurable),cppCents:addMoney(y.cppCents,cpp),cpp2Cents:addMoney(y.cpp2Cents,cpp2),eiCents:addMoney(y.eiCents,ei),employerCppCents:addMoney(y.employerCppCents,employerCpp),employerCpp2Cents:addMoney(y.employerCpp2Cents,employerCpp2),employerEiCents:addMoney(y.employerEiCents,employerEi)};
- return {status:"shadow_only" as const,rateSetId:r.id,edition:r.edition,source:r.source,payDate:i.payDate,grossCents:gross,periodExemptionCents:exemption,cppCents:cpp,cpp2Cents:cpp2,eiCents:ei,employerCppCents:employerCpp,employerCpp2Cents:employerCpp2,employerEiCents:employerEi,employeeContributionsCents:employeeContributions,employerContributionsCents:addMoney(employerCpp,employerCpp2,employerEi),incomeTaxCents:null,netPayCents:null,craRemittanceCents:null,nextYtd,canFinalize:false as const,blockers:["complete_t4127_income_tax_tables_required","verified_employee_tax_profile_required","official_pdoc_golden_cases_required","authoritative_ytd_ledger_required"]};
+ return {status:"shadow_only" as const,rateSetId:r.id,edition:r.edition,source:r.source,payDate:i.payDate,grossCents:gross,periodExemptionCents:exemption,cppCents:cpp,cpp2Cents:cpp2,eiCents:ei,employerCppCents:employerCpp,employerCpp2Cents:employerCpp2,employerEiCents:employerEi,employeeContributionsCents:employeeContributions,employerContributionsCents:addMoney(employerCpp,employerCpp2,employerEi),incomeTaxCents:null,netPayCents:null,craRemittanceCents:null,nextYtd,canFinalize:false as const,blockers:["reviewed_tax_profile_for_income_tax_required","verified_employee_tax_profile_required","official_pdoc_golden_cases_required","authoritative_ytd_ledger_required"]};
 }
