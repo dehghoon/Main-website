@@ -13,7 +13,7 @@ export default function AccountingPayroll({token,language}:{token:string;languag
  useEffect(()=>{const c=new AbortController();setData(null);setLoadError(false);if(token)void (async()=>{try{const r=await fetch("/api/admin/access-manager/timesheet",{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:c.signal});const b=await r.json();if(!r.ok||!Array.isArray(b.profiles)||!Array.isArray(b.entries))throw Error();if(!c.signal.aborted)setData(b)}catch{if(!c.signal.aborted)setLoadError(true)}})();return()=>c.abort()},[token]);
  const [context,setContext]=useState<Context|null>(null),[contextError,setContextError]=useState(false),[revision,setRevision]=useState(0);
  const [start,setStart]=useState(""),[basis,setBasis]=useState("annual_salary"),[amount,setAmount]=useState(""),[classified,setClassified]=useState(false);
- useEffect(()=>{const controller=new AbortController();setContext(null);setContextError(false);setReviewed(false);setClassified(false);setAnnual("");
+ useEffect(()=>{const controller=new AbortController();setContext(null);setContextError(false);setReviewed(false);setClassified(false);setAnnual("");setDeductions({});setReference("");setAmount("");setStart("");setKind("full_time");setBasis("annual_salary");
  if(!person||!month||!token)return;
  void(async()=>{try{const r=await fetch("/api/admin/access-manager/accounting/payroll-context?"+new URLSearchParams({profileId:person,month}),{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:controller.signal});const b=await r.json();if(!r.ok||!Array.isArray(b.entries))throw Error();if(!controller.signal.aborted){setContext(b);if(b.worker)setKind(b.worker.employment_kind);if(b.compensation?.annual_salary_cents)setAnnual((b.compensation.annual_salary_cents/100).toFixed(2));}}catch{if(!controller.signal.aborted)setContextError(true)}})();return()=>controller.abort()},[token,person,month,revision]);
  const minutes=context?.rawMinutes;
@@ -24,12 +24,13 @@ export default function AccountingPayroll({token,language}:{token:string;languag
  }
 
  const field={width:"100%",display:"block"};
- async function generate(){
+ async function generate(saveJournal=false){
   if(busy||!person||!month||!payDate||!reviewed||!reference.trim()||context?.compensation?.basis!=="annual_salary"||context.worker?.employment_kind==="contractor")return;
   setBusy(true);setMessage("");
   try{
-   const payload={profileId:person,month,payDate,kind,annualSalaryCents:cents(annual),reference,reviewed,...Object.fromEntries(fields.map(([k])=>[k,cents(deductions[k]??"")]))};
+   const payload={profileId:person,month,payDate,kind,annualSalaryCents:cents(annual),reference,reviewed,action:saveJournal?"save_journal":"pdf",...Object.fromEntries(fields.map(([k])=>[k,cents(deductions[k]??"")]))};
    const response=await fetch("/api/admin/access-manager/accounting/payroll-draft",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(payload)});
+   if(saveJournal){const b=await response.json();if(!response.ok||b.status!=="draft")throw Error();setMessage("Balanced payroll journal saved in Documents. Not posted or sent to Wave.");return;}
    if(!response.ok||!response.headers.get("content-type")?.includes("application/pdf"))throw Error();
    const url=URL.createObjectURL(await response.blob());const a=document.createElement("a");a.href=url;a.download="linkoteq-pay-statement-draft-"+month+".pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
    setMessage(fa?"پیش‌نویس PDF آماده شد؛ فیش رسمی صادر نشده است.":"PDF draft generated; no official statement issued.");
@@ -62,7 +63,7 @@ export default function AccountingPayroll({token,language}:{token:string;languag
  {fields.map(([key,label])=><label key={key}>{label} (CAD)<input style={field} inputMode="decimal" value={deductions[key]??""} onChange={e=>{setDeductions(d=>({...d,[key]:e.target.value}));setReviewed(false)}}/></label>)}
  <label>{fa?"مرجع محاسبه (بدون اطلاعات محرمانه)":"Calculation reference (no sensitive identifiers)"}<input style={field} maxLength={200} value={reference} onChange={e=>{setReference(e.target.value);setReviewed(false)}}/></label>
  <label><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> {fa?"تأیید می‌کنم این ماه کامل با حقوق ثابت است و مبالغ کسورات از محاسبه معتبر CRA وارد شده‌اند.":"I confirm this is a full fixed-salary month and the entered amounts come from the applicable CRA calculation."}</label>
- <button type="button" disabled={!reviewed||!person||!month||!payDate||!annual||!reference.trim()||fields.some(([k])=>!deductions[k]?.trim())} onClick={()=>void generate()}>{busy?"Generating…":fa?"دانلود پیش‌نویس فیش PDF":"Download draft pay statement PDF"}</button></>}
+ <button type="button" disabled={!reviewed||!person||!month||!payDate||!annual||!reference.trim()||fields.some(([k])=>!deductions[k]?.trim())} onClick={()=>void generate()}>{busy?"Generating…":fa?"دانلود پیش‌نویس فیش PDF":"Download draft pay statement PDF"}</button> <button type="button" disabled={!reviewed||!person||!month||!payDate||!annual||!reference.trim()||fields.some(([k])=>!deductions[k]?.trim())} onClick={()=>void generate(true)}>Save balanced payroll journal draft</button></>}
  </>}
  </>}
  </>)}
