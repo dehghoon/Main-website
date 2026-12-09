@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "scope": "ON regular cash payroll, standard CPP/EI",
+  "status": "blocked_pending_official_fixtures",
+  "source": "https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/payroll-deductions-online-calculator.html",
+  "requiredEditions": [
+    123,
+    124
+  ],
+  "requiredCaseFamilies": [
+    "regular_pay",
+    "cpp_exemption",
+    "cpp_max",
+    "cpp2_threshold",
+    "cpp2_max",
+    "ei_max",
+    "documented_exemption",
+    "year_rollover",
+    "income_tax_low_mid_high",
+    "td1_claims",
+    "ontario_surtax",
+    "ontario_health_premium",
+    "ontario_tax_reduction",
+    "bonus_retro",
+    "midyear_employment"
+  ],
+  "fixtures": [],
+  "notes": "No PDOC output has been independently captured in this session. Synthetic arithmetic tests are deliberately not official acceptance fixtures. A future validated release must capture and compare official results and complete the applicable scope; never change the status solely because unit tests pass."
+}

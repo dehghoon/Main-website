@@ -89,3 +89,5 @@ test('synthetic annual projection combines TD1 credit, CPP/EI credits, Ontario a
  const r=tax.projectAnnualTax({annualTaxableIncomeCents:100000,federalClaimCents:10000,ontarioClaimCents:10000,annualBaseCppCreditCents:1000,annualEiCreditCents:1000,annualEmploymentCreditCents:1000,federalCreditRatePpm:100000,ontarioCreditRatePpm:50000,ontarioReductionBaseCents:0,federalBands:[{lowerCents:0,ratePpm:100000,constantCents:0}],ontarioBands:[{lowerCents:0,ratePpm:50000,constantCents:0}],surtaxBands:[{thresholdCents:100000,ratePpm:200000}],premiumBands:[{lowerCents:0,floorCents:0,capCents:0,ratePpm:0}]});
  assert.equal(r.federal,8700n*1000000n);assert.equal(r.ontario,4400n*1000000n);assert.equal(r.total,13100n*1000000n);
 });
+
+test('official acceptance is explicitly blocked, separate from synthetic tests',()=>{const m=JSON.parse(fs.readFileSync('contracts/command-center/payroll-pdoc-validation-v1.json','utf8'));assert.deepEqual(m.requiredEditions,[123,124]);assert.equal(m.status,'blocked_pending_official_fixtures');assert.equal(m.fixtures.length,0);assert.ok(m.requiredCaseFamilies.includes('income_tax_low_mid_high'));assert.equal(calc(input()).canFinalize,false);});

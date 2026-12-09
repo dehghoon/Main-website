@@ -7,6 +7,14 @@ import * as pdf from 'pdf-lib';
 import * as crypto from 'node:crypto';
 const compile=p=>ts.transpileModule(fs.readFileSync(p,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const ledger={exports:{},Error};vm.runInNewContext(compile('lib/command-center/accounting/ledger.ts'),ledger);
+const engineCache=new Map();
+function loadPayrollModule(name){
+ if(engineCache.has(name))return engineCache.get(name);
+ const exports={};engineCache.set(name,exports);
+ new Function('require','exports',compile('lib/command-center/accounting/payroll-engine/'+name+'.ts'))(n=>{if(!n.startsWith('./'))throw Error('unexpected dependency: '+n);return loadPayrollModule(n.slice(2))},exports);
+ return exports;
+}
+const engine=loadPayrollModule('contributions');
 const id='11111111-1111-4111-8111-111111111111';
 const payload={profileId:id,month:'2026-11',payDate:'2026-11-30',kind:'full_time',annualSalaryCents:7200000,reviewed:true,reference:'Synthetic fixture',incomeTaxCents:90000,cppCents:30000,cpp2Cents:0,eiCents:10000,employerCppCents:30000,employerCpp2Cents:0,employerEiCents:14000};
 function harness({authorized=true,configured=true,approved=true,stale=false,hourly=false}={}){
@@ -17,7 +25,7 @@ function harness({authorized=true,configured=true,approved=true,stale=false,hour
  const db={rpc:async(name,args)=>{writes.push({name,args});return {data:id,error:null}},from:table=>{calls.push(table);const chain={select:()=>chain,eq:()=>chain,gte:()=>chain,lt:()=>chain,order:()=>chain,maybeSingle:async()=>({data:table==='payroll_workers'?(configured?worker:null):table==='payroll_time_approvals'?(approved?approval:null):{full_name:'Test Employee'},error:null}),limit:async()=>({data:entries,count:entries.length,error:null})};return chain;}};
  // Run the PDF route in the host realm: pdf-lib validates native arrays and buffers.
  const exports={};
- const resolve=n=>n==='next/server'?{NextResponse:Response}:n==='pdf-lib'?pdf:n==='node:crypto'?crypto:n.endsWith('/accounting/server')?{accountingHeaders:{'Cache-Control':'private, no-store'},requireAccountingOwner:async()=>{if(!authorized)throw Error('forbidden');return {db,user:{id}}}}:n.endsWith('/ledger')?ledger.exports:{commandCenterError:e=>{if(e.message!=='forbidden')throw e;return {status:403,error:'forbidden'}}};
+ const resolve=n=>n==='next/server'?{NextResponse:Response}:n==='pdf-lib'?pdf:n==='node:crypto'?crypto:n.endsWith('/accounting/server')?{accountingHeaders:{'Cache-Control':'private, no-store'},requireAccountingOwner:async()=>{if(!authorized)throw Error('forbidden');return {db,user:{id}}}}:n.endsWith('/ledger')?ledger.exports:n.endsWith('/payroll-engine/contributions')?engine:{commandCenterError:e=>{if(e.message!=='forbidden')throw e;return {status:403,error:'forbidden'}}};
  new Function('require','exports',compile('app/api/admin/access-manager/accounting/payroll-draft/route.ts'))(resolve,exports);
  return {calls,writes,post:b=>exports.POST(new Request('https://example.test',{method:'POST',body:JSON.stringify(b)}))};
 }
@@ -49,3 +57,23 @@ test('guided payroll retains separate recovery PDF and requires reviewed deducti
 
 test('combined payroll produces PDF and saves one balanced journal from one verified snapshot',async()=>{const h=harness();const r=await h.post({...payload,action:'prepare_both'});assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'application/pdf');assert.equal(r.headers.get('X-Linkoteq-Journal-Draft-Id'),id);assert.equal(r.headers.get('X-Linkoteq-Payroll-Status'),'draft');assert.equal(h.writes.length,1);assert.equal(h.calls.length,4);assert.equal((await pdf.PDFDocument.load(new Uint8Array(await r.arrayBuffer()))).getPageCount(),1);const lines=h.writes[0].args.p_lines;assert.equal(lines.reduce((n,l)=>n+l.debit,0),lines.reduce((n,l)=>n+l.credit,0));});
 test('combined action fails closed for stale approval, missing deductions and unknown action',async()=>{for(const [options,b] of [[{stale:true},payload],[{}, {...payload,eiCents:undefined}],[{},payload]]){const h=harness(options);const r=await h.post({...b,action:options.stale||b.eiCents===undefined?'prepare_both':'unsupported'});assert.ok(r.status>=400);assert.equal(h.writes.length,0)}});
+
+const shadowBody={profileId:id,month:'2026-11',payDate:'2026-11-30',kind:'full_time',action:'shadow_calculate',shadow:{cppStatus:'subject',eiStatus:'subject',exemptionReference:'',historyReference:'synthetic opening balance',historyReviewed:true,regularCashOnly:true,fullYearEligibility:true,standardEmployerEi:true,ytd:engine.zeroYtd(2026)}};
+test('owner-only shadow preview uses saved salary and approved time; no database or Wave writes',async()=>{
+ const h=harness();const r=await h.post({...shadowBody,grossCents:99999999,canFinalize:true});assert.equal(r.status,200);const b=await r.json();
+ assert.equal(b.grossCents,600000);assert.equal(b.status,'shadow_only');assert.equal(b.canFinalize,false);assert.equal(b.incomeTaxCents,null);assert.equal(b.netPayCents,null);assert.equal(b.craRemittanceCents,null);assert.equal(h.writes.length,0);
+ assert.deepEqual(h.calls,['profiles','time_entries','payroll_workers','payroll_time_approvals']);assert.equal(r.headers.get('cache-control'),'private, no-store');
+});
+test('shadow route blocks unauthorized, stale approval, missing history, unreviewed exemption and wrong-year YTD',async()=>{
+ for(const [options,body,status] of [[{authorized:false},shadowBody,403],[{stale:true},shadowBody,409],[{approved:false},shadowBody,409],[{}, {...shadowBody,shadow:{...shadowBody.shadow,ytd:undefined}},400],[{}, {...shadowBody,shadow:{...shadowBody.shadow,eiStatus:'exempt'}},400],[{}, {...shadowBody,shadow:{...shadowBody.shadow,ytd:engine.zeroYtd(2027)}},400]]){
+ const h=harness(options);const r=await h.post(body);assert.equal(r.status,status);assert.equal(h.writes.length,0);
+ }
+});
+test('pay-date selects the new year for a prior work month and no automatic finalization path exists',async()=>{
+ const h=harness();const r=await h.post({...shadowBody,payDate:'2027-01-15',shadow:{...shadowBody.shadow,ytd:engine.zeroYtd(2027)}});assert.equal(r.status,200);assert.equal((await r.json()).edition,124);assert.equal(h.writes.length,0);
+ const r2=await h.post({...shadowBody,action:'finalize'});assert.equal(r2.status,400);assert.equal(h.writes.length,0);
+});
+test('shadow UI remains separate from manually verified PDOC draft fields',()=>{
+ const ui=fs.readFileSync('app/admin/access-manager/AccountingPayrollShadow.tsx','utf8'),parent=fs.readFileSync('app/admin/access-manager/AccountingPayroll.tsx','utf8');
+ assert.match(parent,/AccountingPayrollShadow key=/);assert.match(ui,/shadow_calculate/);assert.match(ui,/b.canFinalize!==false/);assert.match(ui,/Not PDOC-validated/);assert.doesNotMatch(ui,/setDeductions/);assert.match(parent,/CRA Payroll Deductions Online Calculator/);
+});
