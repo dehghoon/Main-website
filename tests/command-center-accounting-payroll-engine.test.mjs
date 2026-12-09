@@ -170,3 +170,14 @@ test('published 2026 bonus example allocation F5 34.33 splits 9.81 and 24.52',()
  assert.equal(x.withBonus.sub(x.withoutBonus).cmp(Q.of(250000).sub(a.nonperiodic)),0);assert.equal(x.canFinalize,false);
  assert.throws(()=>b.allocateEnhancedCpp(Q.of(1),0,0),/invalid_bonus_allocation/);
 });
+
+test('opening planner requires documented actual dates, exact cents, valid caps and stable identity',()=>{
+ const {buildOpeningEvent}=load('opening'),worker='22222222-2222-4222-8222-222222222222',hash='a'.repeat(64);
+ const z=zeroYtd(2026),a=buildOpeningEvent(worker,'2026-12-31',z,0,hash,'2026-12-09');
+ assert.equal(a.event.kind,'OPENING');assert.equal(a.event.payCount,0);assert.equal(a.event.payDate,'2026-01-01');assert.equal(a.event.sourceHash,hash);assert.equal(a.objectPath,'payroll-opening/'+worker+'/2026/'+hash+'.pdf');assert.equal(buildOpeningEvent(worker,'2026-12-20',z,0,hash,'2026-12-09').event.id,a.event.id);
+ assert.throws(()=>buildOpeningEvent(worker,'2026-12-31',z,1,hash,'2026-12-09'),/invalid_opening_totals/);
+ assert.throws(()=>buildOpeningEvent(worker,'2027-01-31',zeroYtd(2027),0,hash,'2026-12-09'),/future_opening/);
+ const y={...z,payCount:1,lastPayDate:'2026-12-10',grossCents:10000,pensionableCents:10000,insurableCents:10000};
+ assert.throws(()=>buildOpeningEvent(worker,'2026-12-31',y,0,hash,'2026-12-09'),/future_opening/);
+ assert.throws(()=>buildOpeningEvent(worker,'2026-12-31',{...y,lastPayDate:'2026-11-30'},10001,hash,'2026-12-09'),/invalid_opening_totals/);
+});
