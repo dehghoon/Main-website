@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "scope": "ON regular cash payroll, standard CPP/EI",
+  "status": "blocked_pending_official_fixtures",
+  "source": "https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/payroll-deductions-online-calculator.html",
+  "requiredEditions": [
+    122,
+    123,
+    124
+  ],
+  "requiredCaseFamilies": [
+    "regular_pay",
+    "cpp_exemption",
+    "cpp_max",
+    "cpp2_threshold",
+    "cpp2_max",
+    "ei_max",
+    "documented_exemption",
+    "year_rollover",
+    "income_tax_low_mid_high",
+    "td1_claims",
+    "ontario_surtax",
+    "ontario_health_premium",
+    "ontario_tax_reduction",
+    "bonus_retro",
+    "midyear_employment"
+  ],
+  "fixtures": [],
+  "notes": "Published component examples and separately computed Python Fraction candidate tests are not PDOC results. Independent PDOC fixtures remain empty. Do not enable statutory issuance.",
+  "publishedComponentExamples": [
+    {
+      "edition": 124,
+      "source": "T4127 124 CPP2 example as transcribed in supplemental research",
+      "verification": "PUBLISHED_COMPONENT_OUTPUT_INPUT_PARTLY_INFERRED",
+      "expected": {
+        "cppCents": 1302,
+        "cpp2Cents": 12400,
+        "f5Cents": 12626
+      }
+    },
+    {
+      "edition": 124,
+      "source": "T4127 124 PM=9 example as transcribed in supplemental research",
+      "verification": "PUBLISHED_COMPONENT_OUTPUT_INPUT_PARTLY_INFERRED",
+      "expected": {
+        "cpp2Cents": 10200,
+        "f5Cents": 10200
+      }
+    }
+  ]
+}
