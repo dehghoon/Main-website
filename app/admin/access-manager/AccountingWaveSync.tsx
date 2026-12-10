@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import WaveSandbox from "./WaveSandbox";
 type Named={id:string;name:string};
 type Local=Named&{code:string;account_class:string};
 type Draft={id:string;status:string;wave_invoice_number:string;payload:{customerId:string;productId:string;invoiceDate:string;dueDate:string;description:string;amountCents:number}};
@@ -65,6 +66,7 @@ export default function AccountingWaveSync({token,language,mode}:{token:string;l
    {capError&&<p role="alert">{t("Inspection failed: ","بررسی ناموفق: ")}{capError}</p>}
    {capability&&<div role="status"><p>{capability.checkedAt} · {capability.mutationNames.length} mutations</p><p>invoiceCreate: {String(capability.invoiceCreatePresent)} · moneyTransactionCreate: {String(capability.moneyTransactionCreatePresent)}</p><p>Classic accounting: {capability.isClassicAccounting===null||capability.isClassicAccounting===undefined?"Unknown":String(capability.isClassicAccounting)}. Money transaction API requires false. Payroll accrual anchor and actual ledger semantics are not verified; use the manual journal worksheet from issued Payroll.</p><p>{t("Journal candidates: ","عملیات احتمالی سند: ")}{capability.journalCandidates.join(", ")||"—"}</p><p>{t("Payroll candidates: ","عملیات احتمالی حقوق: ")}{capability.payrollCandidates.join(", ")||"—"}</p><p>{t("Schema presence alone does not establish write permission or correct accounting semantics.","وجود عملیات در Schema به‌تنهایی مجوز نوشتن یا صحت سند حسابداری را ثابت نمی‌کند.")}</p><details><summary>{t("Technical evidence","شواهد فنی")}</summary><p>Download the technical result for troubleshooting. No financial data was changed.</p><button type="button" onClick={()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(capability,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="linkoteq-wave-capabilities.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}}>{t("Download evidence JSON","دانلود نتیجه JSON")}</button></details></div>}
   </section>}
+  {mode==="sync"&&<WaveSandbox token={token}/>}
   {message&&<p role="status">{message}</p>}
   {!data?<p>{t("Load Wave data to continue.","برای ادامه داده‌های Wave را دریافت کنید.")}</p>:<>
   <p>{t("Connected to","متصل به")} {data.businessName} · {data.accounts.length} {t("verified accounts","حساب تأییدشده")} · {data.writeEnabled?t("Draft transfer enabled","انتقال پیش‌نویس فعال"):t("Draft transfer disabled","انتقال پیش‌نویس غیرفعال")}</p>
