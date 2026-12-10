@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const actor=id(1),worker=id(2),other=id(3),hash='a'.repeat(64),path='payroll-opening/'+worker+'/2026/'+hash+'.pdf';
+const zero={grossCents:0,pensionableCents:0,insurableCents:0,cppCents:0,cpp2Cents:0,eiCents:0,employerCppCents:0,employerCpp2Cents:0,employerEiCents:0,incomeTaxCents:0};
+const opening={id:id(4),workerId:worker,year:2026,key:'opening:2026',sourceHash:hash,payDate:'2026-01-01',kind:'OPENING',periodKey:null,reversalOf:null,payCount:0,amounts:zero};
+const amounts={grossCents:600000,pensionableCents:600000,insurableCents:600000,cppCents:33965,cpp2Cents:0,eiCents:9780,employerCppCents:33965,employerCpp2Cents:0,employerEiCents:13692,incomeTaxCents:97514};
+const review={reviewed:true,reference:'synthetic PDOC evidence reference',amounts:Object.fromEntries(['cppCents','cpp2Cents','eiCents','employerCppCents','employerCpp2Cents','employerEiCents','incomeTaxCents'].map(k=>[k,amounts[k]]))};
+const pay=(n)=>({...opening,id:id(10+n),key:'regular-pay:2026-0'+n,payDate:'2026-0'+n+'-28',kind:'PAY',periodKey:'2026-0'+n,payCount:1,sourceHash:'b'.repeat(64),amounts});
+test('actual SQL: preparation is unpaid, first three PDOC checks, immutable manual-payment history, no browser or generic append',async()=>{
+ const db=new PGlite();try{
+ await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;create schema storage;create table auth.users(id uuid primary key);create table public.accounting_role_grants(user_id uuid,role text);create table public.payroll_workers(id uuid primary key,classification_reviewed boolean,employment_kind text,province_of_employment text);create table public.accounting_audit_events(actor_id uuid,action text,target_type text,target_id uuid);create table storage.buckets(id text primary key,public boolean);create table storage.objects(bucket_id text,name text);
+ create table public.accounting_documents(id uuid primary key default gen_random_uuid(),document_type text,document_date date,currency text,description text,idempotency_key text unique,created_by uuid,status text default 'draft');
+ create table public.accounting_lines(document_id uuid references public.accounting_documents(id),line_number integer,account_id uuid,debit_cents bigint,credit_cents bigint);
+ create table public.accounting_periods(start_date date,end_date date,status text);
+ create table public.accounting_accounts(id uuid primary key default gen_random_uuid(),code text unique,is_active boolean,is_postable boolean,currency text);
+ insert into public.accounting_accounts(code,is_active,is_postable) select unnest(array['6010','6020','6030','2100','2110','2120','2130','2140']),true,true;
+ insert into auth.users values ('${actor}'),('${other}');insert into public.accounting_role_grants values ('${actor}','owner');insert into public.payroll_workers values ('${worker}',true,'full_time','ON');insert into storage.buckets values ('linkoteq-accounting-receipts',false);`);
+ for(const file of ['docs/sql/accounting_draft_write_v1.sql','supabase/migrations/20261209175929_linkoteq_payroll_ytd_readonly.sql','supabase/migrations/20261209191348_linkoteq_payroll_opening_evidence.sql','supabase/migrations/20261210021650_linkoteq_regular_payroll_operation.sql'])await db.exec(fs.readFileSync(file,'utf8'));
+ await db.query('insert into storage.objects values ($1,$2)',['linkoteq-accounting-receipts',path]);
+ const q=async(sql,params=[])=>(await db.query(sql,params)).rows[0]?.r;
+ const prep=(n,version,pdoc=review,event=pay(n),who=actor)=>q('select public.accounting_prepare_regular_pay($1,$2,2026,$3,$4::jsonb,$5::jsonb,$6,$7) as r',[who,worker,version,JSON.stringify(event),pdoc===null?null:JSON.stringify(pdoc),id(100+n),'Synthetic draft '+n]);
+ const record=(n,net=458741,date=pay(n).payDate,ref='synthetic payment reference')=>q('select public.accounting_record_regular_paid($1,$2,$3,$4,$5::date,$6,$7) as r',[actor,worker,pay(n).periodKey,pay(n).id,date,net,ref]);
+ const hist=()=>q('select public.accounting_read_payroll_ytd($1,$2,2026) as r',[actor,worker]);
+ const status=n=>q('select public.accounting_regular_pay_status($1,$2,$3) as r',[actor,worker,pay(n).periodKey]);
+ await db.exec('set role authenticated');await assert.rejects(prep(1,1),/permission denied/);await assert.rejects(record(1),/permission denied/);await db.exec('reset role;set role service_role');
+ await assert.rejects(prep(1,1,review,pay(1),other),/forbidden/);await assert.rejects(prep(1,1),/stale_ytd_version/);
+ await q('select public.accounting_import_payroll_opening($1,$2,2026,$3::date,$4,$5,$6::jsonb) as r',[actor,worker,'2026-01-31','synthetic zero opening',path,JSON.stringify(opening)]);
+ await assert.rejects(prep(1,1,null),/pdoc_comparison_required/);await assert.rejects(prep(1,1,{...review,amounts:{...review.amounts,cppCents:33966}}),/pdoc_amount_mismatch/);
+ await assert.rejects(prep(1,1,review,{...pay(1),amounts:{...amounts,cppCents:423046,employerCppCents:423046}}),/regular_annual_limit/);
+ const a=await prep(1,1);assert.equal(a.paid,false);assert.equal((await hist()).length,1);assert.equal((await status(1)).paid,false);assert.equal((await prep(1,1)).replayed,true);
+ await assert.rejects(prep(2,1),/previous_pay_unconfirmed/);await assert.rejects(record(1,458742),/prepared_payment_mismatch/);await assert.rejects(record(1,458741,'2026-01-29'),/prepared_payment_mismatch/);
+ assert.equal((await record(1)).paid,true);assert.equal((await record(1)).replayed,true);assert.equal((await hist()).length,2);await assert.rejects(record(1,458741,pay(1).payDate,'changed reference'),/regular_operation_conflict/);
+ await assert.rejects(prep(2,1),/stale_ytd_version/);await assert.rejects(prep(2,2,null),/pdoc_comparison_required/);await prep(2,2);await record(2);
+ await assert.rejects(prep(3,3,null),/pdoc_comparison_required/);await prep(3,3);await record(3);
+ await prep(4,4,null);assert.equal((await hist()).length,4);await record(4);assert.equal((await hist()).length,5);
+ await assert.rejects(db.query('select * from linkoteq_payroll_private.regular_operations'),/permission denied/);
+ await assert.rejects(q('select public.accounting_append_payroll_ytd($1,$2,2026,5,$3::jsonb) as r',[actor,worker,JSON.stringify(pay(5))]),/permission denied/);
+ await db.exec('reset role');const d=(await db.query('select count(*)::int as n from public.accounting_documents')).rows[0];assert.equal(d.n,4);
+ const lines=(await db.query('select document_id,sum(debit_cents)::text debit,sum(credit_cents)::text credit from public.accounting_lines group by document_id')).rows;assert.equal(lines.length,4);assert.ok(lines.every(x=>x.debit===x.credit));
+ assert.equal((await db.query("select count(*)::int as n from public.accounting_documents where status='draft'")).rows[0].n,4);
+ }finally{await db.close()}
+});

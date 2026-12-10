@@ -38,11 +38,11 @@ export function monthlySalaryGross(annualSalaryCents:number,paidFractionNumerato
  if(result>BigInt(Number.MAX_SAFE_INTEGER))throw Error("salary_overflow");
  return Number(result);
 }
-export type VerifiedDeductions={incomeTaxCents:number;cppCents:number;cpp2Cents:number;eiCents:number;employerCppCents:number;employerCpp2Cents:number;employerEiCents:number;source:"CRA_PDOC"|"verified_payroll_provider";taxYear:number;reference:string};
+export type VerifiedDeductions={incomeTaxCents:number;cppCents:number;cpp2Cents:number;eiCents:number;employerCppCents:number;employerCpp2Cents:number;employerEiCents:number;source:"CRA_PDOC"|"verified_payroll_provider"|"LINKOTEQ_REVIEWED_ENGINE";taxYear:number;reference:string};
 export function buildEmployeePayrollDraft(input:{kind:EmploymentKind;grossCents:number;date:string;deductions:VerifiedDeductions;direct:boolean}){
  if(input.kind!=="full_time"&&input.kind!=="part_time")throw Error("contractors_require_vendor_invoice");
  const d=input.deductions,gross=input.grossCents;
- if(!d||!["CRA_PDOC","verified_payroll_provider"].includes(d.source)||!d.reference.trim()||d.taxYear!==Number(input.date.slice(0,4)))throw Error("verified_deductions_required");
+ if(!d||!["CRA_PDOC","verified_payroll_provider","LINKOTEQ_REVIEWED_ENGINE"].includes(d.source)||!d.reference.trim()||d.taxYear!==Number(input.date.slice(0,4)))throw Error("verified_deductions_required");
  const amounts=[gross,d.incomeTaxCents,d.cppCents,d.cpp2Cents,d.eiCents,d.employerCppCents,d.employerCpp2Cents,d.employerEiCents];
  if(!amounts.every(n=>Number.isSafeInteger(n)&&n>=0)||gross<=0)throw Error("invalid_payroll_amount");
  const net=gross-d.incomeTaxCents-d.cppCents-d.cpp2Cents-d.eiCents;
@@ -54,7 +54,7 @@ export function buildEmployeePayrollDraft(input:{kind:EmploymentKind;grossCents:
  debit(input.direct?"5020":"6020",d.employerCppCents+d.employerCpp2Cents);
  debit(input.direct?"5020":"6030",d.employerEiCents);
  credit("2100",net);credit("2110",d.cppCents+d.employerCppCents);credit("2120",d.cpp2Cents+d.employerCpp2Cents);credit("2130",d.eiCents+d.employerEiCents);credit("2140",d.incomeTaxCents);
- const journal:JournalDraft={date:input.date,description:"Monthly employee payroll draft — verified deductions",currency:"CAD",lines};
+ const journal:JournalDraft={date:input.date,description:d.source==="LINKOTEQ_REVIEWED_ENGINE"?"Monthly employee payroll draft — owner-reviewed engine":"Monthly employee payroll draft — verified deductions",currency:"CAD",lines};
  validateJournal(journal);
  return {grossCents:gross,netCents:net,employerContributionCents:d.employerCppCents+d.employerCpp2Cents+d.employerEiCents,journal,status:"draft_requires_approval" as const};
 }

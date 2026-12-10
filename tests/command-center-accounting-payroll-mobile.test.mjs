@@ -11,7 +11,7 @@ const engineCache=new Map();
 function loadPayrollModule(name){
  if(engineCache.has(name))return engineCache.get(name);
  const exports={};engineCache.set(name,exports);
- new Function('require','exports',compile('lib/command-center/accounting/payroll-engine/'+name+'.ts'))(n=>{if(!n.startsWith('./'))throw Error('unexpected dependency: '+n);return loadPayrollModule(n.slice(2))},exports);
+ new Function('require','exports',compile('lib/command-center/accounting/payroll-engine/'+name+'.ts'))(n=>{if(n==='node:crypto')return crypto;if(!n.startsWith('./'))throw Error('unexpected dependency: '+n);return loadPayrollModule(n.slice(2))},exports);
  return exports;
 }
 const engine=loadPayrollModule('contributions');
@@ -23,10 +23,10 @@ function harness({authorized=true,configured=true,approved=true,stale=false,hour
  const entries=[{id,work_date:'2026-11-03',duration_minutes:120}];
  const worker={id:workerId,employment_kind:'full_time',classification_reviewed:true,province_of_employment:'ON',start_date:'2026-01-01',end_date:null,active:true,payroll_compensation_versions:[{effective_from:'2026-01-01',effective_to:null,basis:hourly?'hourly':'annual_salary',annual_salary_cents:hourly?null:7200000,hourly_rate_cents:hourly?2500:null}]};
  const approval={source_snapshot:stale?[{...entries[0],duration_minutes:119}]:entries,approved_entry_ids:[id],approved_minutes:120};
- const db={rpc:async(name,args)=>{if(name==='accounting_read_payroll_ytd'){reads.push({name,args});return {data:history,error:historyError?{message:'unavailable'}:null}}writes.push({name,args});return {data:id,error:null}},from:table=>{calls.push(table);const chain={select:()=>chain,eq:()=>chain,gte:()=>chain,lt:()=>chain,order:()=>chain,maybeSingle:async()=>({data:table==='payroll_workers'?(configured?worker:null):table==='payroll_time_approvals'?(approved?approval:null):{full_name:'Test Employee'},error:null}),limit:async()=>({data:entries,count:entries.length,error:null})};return chain;}};
+ const db={rpc:async(name,args)=>{if(name==='accounting_read_payroll_ytd'){reads.push({name,args});return {data:history,error:historyError?{message:'unavailable'}:null}}writes.push({name,args});return {data:name==='accounting_prepare_regular_pay'?{journalId:id,eventId:args.p_event.id,paid:false,replayed:false}:id,error:null}},from:table=>{calls.push(table);const chain={select:()=>chain,eq:()=>chain,gte:()=>chain,lt:()=>chain,order:()=>chain,maybeSingle:async()=>({data:table==='payroll_workers'?(configured?worker:null):table==='payroll_time_approvals'?(approved?approval:null):{full_name:'Test Employee'},error:null}),limit:async()=>({data:entries,count:entries.length,error:null})};return chain;}};
  // Run the PDF route in the host realm: pdf-lib validates native arrays and buffers.
  const exports={};
- const resolve=n=>n==='next/server'?{NextResponse:Response}:n==='pdf-lib'?pdf:n==='node:crypto'?crypto:n.endsWith('/accounting/server')?{accountingHeaders:{'Cache-Control':'private, no-store'},requireAccountingOwner:async()=>{if(!authorized)throw Error('forbidden');return {db,user:{id}}}}:n.endsWith('/ledger')?ledger.exports:n.endsWith('/payroll-engine/contributions')?engine:n.endsWith('/payroll-engine/regular-tax')?loadPayrollModule('regular-tax'):n.endsWith('/payroll-engine/ytd-storage')?loadPayrollModule('ytd-storage'):{commandCenterError:e=>{if(e.message!=='forbidden')throw e;return {status:403,error:'forbidden'}}};
+ const resolve=n=>n==='next/server'?{NextResponse:Response}:n==='pdf-lib'?pdf:n==='node:crypto'?crypto:n.endsWith('/accounting/server')?{accountingHeaders:{'Cache-Control':'private, no-store'},requireAccountingOwner:async()=>{if(!authorized)throw Error('forbidden');return {db,user:{id}}}}:n.endsWith('/ledger')?ledger.exports:n.endsWith('/payroll-engine/contributions')?engine:n.endsWith('/payroll-engine/regular-tax')?loadPayrollModule('regular-tax'):n.endsWith('/payroll-engine/ytd-storage')?loadPayrollModule('ytd-storage'):n.endsWith('/payroll-engine/operation')?loadPayrollModule('operation'):{commandCenterError:e=>{if(e.message!=='forbidden')throw e;return {status:403,error:'forbidden'}}};
  new Function('require','exports',compile('app/api/admin/access-manager/accounting/payroll-draft/route.ts'))(resolve,exports);
  return {calls,writes,reads,post:b=>exports.POST(new Request('https://example.test',{method:'POST',body:JSON.stringify(b)}))};
 }
@@ -106,4 +106,22 @@ test('stored history empty, corrupt, inaccessible, duplicated period and client 
  ]){const h=harness(options);const r=await h.post(body);assert.equal(r.status,status);assert.equal((await r.json()).error,error);assert.equal(h.writes.length,0);}
  const deny=harness({authorized:false});assert.equal((await deny.post(dbShadow)).status,403);assert.equal(deny.reads.length,0);
  const stale=harness({stale:true});assert.equal((await stale.post(dbShadow)).status,409);assert.equal(stale.reads.length,0);
+});
+
+const reviewedTax={year:2026,reviewed:true,ordinaryOption1Only:true,reference:'synthetic TD1',federalMode:'basic',federalClaimCents:0,ontarioMode:'basic',ontarioClaimCents:0,disabledDependants:0,dependantsUnder19:0,additionalTaxCents:0};
+const operationalBody={...dbShadow,shadow:{...dbShadow.shadow,taxProfile:reviewedTax}};
+test('automatic prepare requires current server calculation, owner PDOC comparison and never appends YTD',async()=>{
+ const h=harness({history:[storedOpening]});
+ const preview=await (await h.post(operationalBody)).json();assert.equal(preview.operational.pdocRequired,true);assert.equal(h.writes.length,0);
+ const b={...operationalBody,action:'automatic_prepare',calculationHash:preview.operational.calculationHash,confirmPrepare:true};
+ assert.equal((await h.post(b)).status,400);
+ const amounts=Object.fromEntries(loadPayrollModule('operation').deductionKeys.map(k=>[k,preview[k]]));
+ const pdoc={reference:'synthetic comparison reference',reviewed:true,amounts};
+ assert.equal((await h.post({...b,pdoc:{...pdoc,amounts:{...amounts,cppCents:amounts.cppCents+1}}})).status,400);
+ assert.equal((await h.post({...b,calculationHash:'wrong',pdoc})).status,409);assert.equal(h.writes.length,0);
+ const result=await h.post({...b,pdoc,incomeTaxCents:1,grossCents:1});
+ assert.equal(result.status,200);assert.equal(result.headers.get('content-type'),'application/pdf');assert.ok(result.headers.get('X-Linkoteq-Payroll-Event-Id'));
+ assert.equal(h.writes.length,1);assert.equal(h.writes[0].name,'accounting_prepare_regular_pay');
+ assert.equal(h.writes[0].args.p_event.amounts.grossCents,600000);assert.equal(h.writes[0].args.p_event.amounts.incomeTaxCents,preview.incomeTaxCents);
+ assert.equal(h.writes[0].args.p_expected,1);assert.equal(h.writes[0].args.p_pdoc.reviewed,true);
 });
