@@ -40,12 +40,7 @@ export async function POST(request:NextRequest){
  try{
   const {db,user}=await requireAccountingOwner(request.headers.get("authorization"));
   let b:any;try{const raw=await request.text();if(raw.length>262144)throw Error();b=JSON.parse(raw)}catch{return json({error:"invalid_request"},400)}
-  if(b?.action==="approve_time"){
-   if(!uuid.test(b.profileId??"")||!monthPattern.test(b.month??"")||b.reviewed!==true||!Array.isArray(b.snapshot)||b.snapshot.length>1000||!Array.isArray(b.selected)||b.selected.length>1000||b.selected.some((x:unknown)=>typeof x!=="string"||!uuid.test(x)))return json({error:"invalid_approval"},400);
-   const approval=await db.rpc("accounting_approve_monthly_time",{p_actor:user.id,p_profile:b.profileId,p_start:b.month+"-01",p_snapshot:b.snapshot,p_selected:b.selected});
-   if(approval.error){if(["timesheet_changed","approval_revision_required","worker_not_configured","invalid_approval","invalid_selection","invalid_time"].includes(approval.error.message))return json({error:approval.error.message},409);throw Error("approval_failed")}
-   return json({id:approval.data,status:"approved"},201);
-  }
+  if(b?.action==="approve_time")return json({error:"review_in_timesheet_required"},409);
   if(!b||!uuid.test(b.profileId??"")||!datePattern.test(b.start??"")||!["full_time","part_time","contractor"].includes(b.kind)||!["annual_salary","hourly","contract_fee"].includes(b.basis)||!Number.isSafeInteger(b.amountCents)||b.amountCents<=0||b.amountCents>100000000000||b.classificationReviewed!==true)return json({error:"invalid_compensation"},400);
   const r=await db.rpc("accounting_set_initial_compensation",{p_actor:user.id,p_profile:b.profileId,p_kind:b.kind,p_start:b.start,p_basis:b.basis,p_amount:b.amountCents});
   if(r.error){if(r.error.message==="worker_already_configured")return json({error:"worker_already_configured"},409);if(r.error.message==="invalid_compensation")return json({error:"invalid_compensation"},400);throw Error("configuration_failed")}

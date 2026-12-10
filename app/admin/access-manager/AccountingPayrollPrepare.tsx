@@ -13,7 +13,7 @@ export default function AccountingPayrollPrepare({token,language,month,plan,payl
  if(!r.ok){const b=await r.json();throw Error(b.error??"prepare_failed")}
  if(!r.headers.get("X-Linkoteq-Payroll-Event-Id")||!r.headers.get("X-Linkoteq-Journal-Draft-Id")||!r.headers.get("content-type")?.includes("application/pdf"))throw Error("prepare_unconfirmed");
  const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="linkoteq-payroll-draft-"+month+".pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
- setConfirmed(false);setMessage(t("Draft saved. No money transferred. Confirm actual payment in the next section only after it occurs.","پیش‌نویس ذخیره شد؛ هیچ وجهی منتقل نشده است. فقط پس از پرداخت واقعی در بخش بعدی تأیید کنید."));onPrepared?.();
+ setConfirmed(false);setMessage(t("Draft saved. Issue and post the payroll journal in the next section, then record actual payment only after it occurs.","پیش‌نویس ذخیره شد؛ در بخش بعد سند حقوق را قطعی کنید و فقط پس از پرداخت واقعی آن را ثبت کنید."));onPrepared?.();
  }catch(e){setMessage(t("Preparation not confirmed: ","تهیه سند تأیید نشد: ")+(e instanceof Error?e.message:"unknown_error"))}finally{setBusy(false)}}
  const changed=()=>{setChecked(false);setConfirmed(false)};
  return <fieldset disabled={busy} style={{border:"1px solid #aaa",padding:10,minWidth:0}}>

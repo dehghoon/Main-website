@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import AccessRequestsPanel from "../../owner/access-requests/AccessRequestsPanel";
 import EmployeeScopedAccess from "./EmployeeScopedAccess";
+import EmployeePayrollSettings from "./EmployeePayrollSettings";
 import CommandCenter from "./CommandCenter";
 import AccountingWaveProbe from "./AccountingWaveProbe";
 import OperationsWorkspace from "./OperationsWorkspace";
@@ -244,6 +245,7 @@ export default function AccessManager() {
  <button type="button" onClick={()=>void loadCatalog()}>Refresh permission catalog</button>
  {catalogMessage&&<p role="alert">{catalogMessage}</p>}
  {section==="Employees"&&<><h3>Employee access requests</h3><AccessRequestsPanel />
+ <EmployeePayrollSettings token={token}/>
  <EmployeeScopedAccess token={token} />
  <h3>Owner permission grant / revoke</h3><p>Uses the existing audited platform permission function. Only registered employee accounts and active catalog permissions are eligible.</p>
  <label>Employee email <input type="email" value={grantEmail} onChange={e=>setGrantEmail(e.target.value)} placeholder="employee@example.com"/></label>

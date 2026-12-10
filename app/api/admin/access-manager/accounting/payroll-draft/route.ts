@@ -1,6 +1,6 @@
 import { NextRequest,NextResponse } from "next/server";
 import {createHash} from "node:crypto";
-import { PDFDocument,StandardFonts,rgb } from "pdf-lib";
+import {renderPayrollStatement} from "@/lib/command-center/accounting/pay-statement";
 import { requireAccountingOwner,accountingHeaders as headers } from "@/lib/command-center/accounting/server";
 import { commandCenterError } from "@/lib/command-center/server";
 import { buildEmployeePayrollDraft,monthlySalaryGross } from "@/lib/command-center/accounting/ledger";
@@ -23,20 +23,30 @@ export async function POST(request:NextRequest){
   const payDate=new Date(b.payDate+"T00:00:00Z");if(!Number.isFinite(payDate.getTime())||payDate.toISOString().slice(0,10)!==b.payDate||b.payDate<b.month+"-01")return json({error:"invalid_pay_date"},400);
   const fields=["incomeTaxCents","cppCents","cpp2Cents","eiCents","employerCppCents","employerCpp2Cents","employerEiCents"];
   if(!shadow&&fields.some(k=>!integer(b[k])))return json({error:"deductions_required"},400);
-  const [person,time,worker,approval]=await Promise.all([
+  const [person,time,worker,approval,review,settings]=await Promise.all([
    db.from("profiles").select("id,full_name").eq("id",b.profileId).maybeSingle(),
    db.from("time_entries").select("id,work_date,duration_minutes",{count:"exact"}).eq("user_id",b.profileId).gte("work_date",b.month+"-01").lt("work_date",new Date(Date.UTC(Number(b.month.slice(0,4)),Number(b.month.slice(5,7)),1)).toISOString().slice(0,10)).order("work_date").order("id").limit(1000),
    db.from("payroll_workers").select("id,employment_kind,classification_reviewed,province_of_employment,start_date,end_date,active,payroll_compensation_versions(effective_from,effective_to,basis,annual_salary_cents,hourly_rate_cents)").eq("profile_id",b.profileId).maybeSingle(),
-   db.from("payroll_time_approvals").select("source_snapshot,approved_entry_ids,approved_minutes").eq("profile_id",b.profileId).eq("period_start",b.month+"-01").maybeSingle()
+   db.from("payroll_time_approvals").select("id,source_snapshot,approved_entry_ids,approved_minutes").eq("profile_id",b.profileId).eq("period_start",b.month+"-01").maybeSingle(),
+   db.from("timesheet_manager_review_events").select("approval_id").eq("profile_id",b.profileId).eq("period_start",b.month+"-01").eq("action","approve").maybeSingle(),
+   db.from("employee_payroll_settings").select("pay_schedule,tax_profile,cpp_status,ei_status,exemption_reference").eq("profile_id",b.profileId).maybeSingle()
   ]);
   if(person.error||time.error||!person.data||!time.data||time.count!==time.data.length||time.data.some(t=>!Number.isSafeInteger(t.duration_minutes)||t.duration_minutes<0))throw Error("payroll_source_unavailable");
-  if(worker.error||approval.error)throw Error("payroll_agreement_unavailable");
+  if(worker.error||approval.error||review.error||settings.error)throw Error("payroll_agreement_unavailable");
   const start=b.month+"-01",end=new Date(Date.UTC(Number(b.month.slice(0,4)),Number(b.month.slice(5,7)),0)).toISOString().slice(0,10);
   const w=worker.data;
   const agreements=w?.payroll_compensation_versions.filter((x:{effective_from:string;effective_to:string|null})=>x.effective_from<=start&&(!x.effective_to||x.effective_to>=end))??[];
   if(!w||!w.active||!w.classification_reviewed||w.province_of_employment!=="ON"||w.employment_kind!==b.kind||w.start_date>start||(w.end_date&&w.end_date<end)||agreements.length!==1||!["annual_salary","hourly"].includes(agreements[0].basis))return json({error:"saved_agreement_required"},409);
   const tuple=(x:{id:string;work_date:string;duration_minutes:number})=>[x.id,x.work_date,x.duration_minutes];
   const snapshot=approval.data;
+  if(!snapshot||!review.data||review.data.approval_id!==snapshot.id)return json({error:"manager_approval_required"},409);
+  if(settings.data?.pay_schedule==="semimonthly_first_16")return json({error:"semimonthly_not_enabled"},409);
+  if(b.useSavedProfile===true){
+   if(!shadow||!settings.data?.tax_profile||settings.data.tax_profile.year!==payDate.getUTCFullYear()||!settings.data.cpp_status||!settings.data.ei_status)return json({error:"employee_tax_profile_required"},409);
+   const expected=new Date(Date.UTC(Number(b.month.slice(0,4)),Number(b.month.slice(5,7)),1)).toISOString().slice(0,10);
+   if(b.payDate!==expected||settings.data.pay_schedule!=="monthly_first")return json({error:"saved_pay_schedule_required"},409);
+   b.shadow={...b.shadow,cppStatus:settings.data.cpp_status,eiStatus:settings.data.ei_status,exemptionReference:settings.data.exemption_reference??"",taxProfile:settings.data.tax_profile};
+  }
   if(!snapshot||!Array.isArray(snapshot.source_snapshot)||JSON.stringify(snapshot.source_snapshot.map(tuple))!==JSON.stringify(time.data.map(tuple))||!Array.isArray(snapshot.approved_entry_ids))return json({error:"current_time_approval_required"},409);
   const minutes=Number(snapshot.approved_minutes);
   const selected=new Set(snapshot.approved_entry_ids);
@@ -109,17 +119,7 @@ export async function POST(request:NextRequest){
    if(saved.conflict)return json({error:("error" in saved?saved.error:undefined)??"payroll_draft_exists_with_different_values"},409);
    return json({id:saved.id,status:"draft",posted:false},201);
   }
-  const pdf=await PDFDocument.create();const page=pdf.addPage([612,792]);const font=await pdf.embedFont(StandardFonts.Helvetica);const bold=await pdf.embedFont(StandardFonts.HelveticaBold);
-  const safe=(s:string)=>s.replace(/[^\x20-\x7e]/g,"?").slice(0,85);
-  let y=742;const text=(s:string,size=11,heavy=false)=>{page.drawText(safe(s),{x:48,y,size,font:heavy?bold:font,color:rgb(.09,.23,.19)});y-=size+10;};
-  const cad=(c:number)=>"CAD "+(c/100).toFixed(2);
-  text("LINKOTEQ",24,true);text("MONTHLY PAY STATEMENT - DRAFT / NOT ISSUED",15,true);y-=8;
-  text("Employee: "+person.data.full_name);text("Period: "+b.month+"    Proposed pay date: "+b.payDate);text("Employment: "+(b.kind==="full_time"?"Full-time employee":"Part-time employee"));
-  text("Approved Timesheet hours: "+(minutes/60).toFixed(2));text((agreement.basis==="annual_salary"?"Agreed annual salary: ":"Agreed hourly rate: ")+cad(rate));y-=8;
-  text("Gross salary: "+cad(result.grossCents),14,true);text("Income tax (combined): "+cad(b.incomeTaxCents));text("CPP: "+cad(b.cppCents));text("CPP2: "+cad(b.cpp2Cents));text("EI: "+cad(b.eiCents));text("Net draft pay: "+cad(result.netCents),14,true);
-  y-=8;text("Employer contributions (separate): "+cad(result.employerContributionCents));text("Deduction reference: "+b.reference);
-  y-=8;text(automatic?(pdocReview?"Owner-attested PDOC comparison matched.":"Linkoteq engine; owner reviewed."):"Owner-entered CRA PDOC amounts; not independently verified.",10);text("Base earnings draft only. No overtime, leave or vacation adjustments.",10);text("Not an issued statutory pay statement or a payment instruction.",10);text("No journal posted, no Wave transfer, no payment.",10);
-  const bytes=await pdf.save();
+  const bytes=await renderPayrollStatement({employeeName,period:b.month,payDate:b.payDate,employment:b.kind==="full_time"?"Full-time employee":"Part-time employee",basis:agreement.basis==="annual_salary"?"Annual salary":"Hourly rate",rateCents:rate,approvedMinutes:minutes,grossCents:result.grossCents,incomeTaxCents:b.incomeTaxCents,cppCents:b.cppCents,cpp2Cents:b.cpp2Cents,eiCents:b.eiCents,employerCppCents:b.employerCppCents,employerCpp2Cents:b.employerCpp2Cents,employerEiCents:b.employerEiCents,netCents:result.netCents,reference:b.reference,review:automatic?(pdocReview?"Owner-attested PDOC comparison matched":"Linkoteq engine; owner reviewed"):"Owner-entered CRA PDOC amounts; not independently verified"});
   let journalHeaders:Record<string,string>={};
   if(action==="prepare_both"){
    const saved=await saveJournal();

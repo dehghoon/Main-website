@@ -45,9 +45,9 @@ export default function AccountingTimesheet({token,language,overview=false,onPay
         <div style={card}><div>{fa?"رکورد کاری":"Time entries"}</div><strong>{rows.length}</strong></div>
         <div style={card}><div>{fa?"افراد دارای رکورد":"People with entries"}</div><strong>{new Set(rows.map(e=>e.userId)).size}</strong></div>
       </div>
-      <p role="note">{fa?"ساعات خام ممکن است شامل رکوردهای آزمایشی باشد و ساعات قابل پرداخت محسوب نمی‌شود. برای تأیید کارکرد و تعریف قرارداد، Payroll همان فرد و ماه را باز کنید.":"Raw logged time may include historical or test records; these are not payable hours. Open Payroll for the person and month to review time and configure compensation."}</p>
+      <p role="note">{fa?"ساعات خام قابل پرداخت نیست. تأیید در تایم‌شیت و قرارداد در Employees انجام می‌شود.":"Raw logged hours are not payable hours. Review and approve in Team Timesheet; configure contracts in Employees. Payroll lists approved periods only."}</p>
       {!overview&&<><h4>{fa?"ساعات به تفکیک فرد":"Hours by person"}</h4>{data.people.filter(p=>rows.some(e=>e.userId===p.userId)).map(p=><div key={p.userId} style={{...card,marginBottom:8}}><strong>{p.fullName}</strong><p>{hours(rows.filter(e=>e.userId===p.userId).reduce((n,e)=>n+e.minutes,0))} {fa?"ساعت":"hours"}</p></div>)}
-        <h4>{fa?"رکوردهای کاری":"Time entries"}</h4>{rows.map(e=><div key={e.id} style={{...card,marginBottom:8}}><strong>{names.get(e.userId)}</strong><p>{e.workDate} · {hours(e.minutes)} {fa?"ساعت":"hours"}</p>{onPayroll&&<button type="button" onClick={()=>onPayroll(e.userId,e.workDate.slice(0,7))}>{fa?"حقوق همین فرد و ماه":"Open payroll for this person and month"}</button>}</div>)}
+        <h4>{fa?"رکوردهای کاری":"Time entries"}</h4>{rows.map(e=><div key={e.id} style={{...card,marginBottom:8}}><strong>{names.get(e.userId)}</strong><p>{e.workDate} · {hours(e.minutes)} {fa?"ساعت":"hours"}</p></div>)}
         {!rows.length&&<p>{fa?"رکوردی برای این فیلتر وجود ندارد.":"No entries for this filter."}</p>}
       </>}
     </>}
