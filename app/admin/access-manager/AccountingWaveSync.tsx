@@ -8,6 +8,15 @@ const endpoint="/api/admin/access-manager/accounting/wave-sync";
 export default function AccountingWaveSync({token,language,mode}:{token:string;language:"en"|"fa";mode:"sync"|"invoices"}){
  const fa=language==="fa",t=(en:string,f:string)=>fa?f:en;
  const [data,setData]=useState<WaveData|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const [capability,setCapability]=useState<any>(null),[checking,setChecking]=useState(false),[capError,setCapError]=useState("");
+ const capRequest=useRef<AbortController|null>(null);
+ async function checkCapabilities(){
+  if(checking||!token)return;capRequest.current?.abort();const c=new AbortController();capRequest.current=c;setChecking(true);setCapability(null);setCapError("");
+  try{const r=await fetch("/api/admin/access-manager/accounting/wave-capabilities",{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:c.signal});const b=await r.json();if(!r.ok||b.verification!=="SCHEMA_ONLY_NOT_WRITE_TEST"||b.financialWrites!==0||b.businessName!=="Linkoteq")throw Error(b.error??"schema_unverified");if(!c.signal.aborted)setCapability(b)}
+  catch(e){if(!c.signal.aborted)setCapError(e instanceof Error?e.message:"schema_unavailable")}
+  finally{if(!c.signal.aborted)setChecking(false)}
+ }
+ useEffect(()=>{setCapability(null);setCapError("");setChecking(false);return()=>capRequest.current?.abort()},[token]);
  const [local,setLocal]=useState(""),[remote,setRemote]=useState(""),[reason,setReason]=useState("");
  const reused=!!data?.mappings.some(m=>m.wave_account_id===remote);
  const [customerId,setCustomer]=useState(""),[productId,setProduct]=useState(""),[invoiceDate,setDate]=useState(""),[dueDate,setDue]=useState(""),[description,setDescription]=useState(""),[amount,setAmount]=useState(""),[noTax,setNoTax]=useState(false);
@@ -49,6 +58,13 @@ export default function AccountingWaveSync({token,language,mode}:{token:string;l
   <h3>{mode==="sync"?t("Wave Sync — Linkoteq only","اتصال Wave — فقط لینکوتک"):t("Invoice drafts","پیش‌نویس فاکتورها")}</h3>
   <p>{t("Personal accounts are not selectable. No payment or invoice sending is supported.","حساب شخصی قابل انتخاب نیست. ارسال فاکتور و ثبت پرداخت پشتیبانی نمی‌شود.")}</p>
   <button type="button" disabled={busy||!token} onClick={()=>{setMessage("");void load().catch(e=>setMessage(t("Read failed: ","خواندن ناموفق بود: ")+(e instanceof Error?e.message:"request_failed")))}}>{t("Refresh","به‌روزرسانی")}</button>
+  {mode==="sync"&&<section style={{border:"1px solid #aaa",padding:12,borderRadius:8,margin:"12px 0"}}>
+   <h4>{t("Verify Wave accounting API capabilities","بررسی قابلیت‌های API حسابداری Wave")}</h4>
+   <p>{t("Read-only live schema inspection with the existing server token. No invoices, money transactions, journals or payments are created.","بررسی خواندنی Schema با توکن موجود سرور؛ هیچ فاکتور، تراکنش، سند یا پرداختی ایجاد نمی‌شود.")}</p>
+   <button type="button" disabled={checking||!token} onClick={()=>void checkCapabilities()}>{checking?t("Checking…","در حال بررسی…"):t("Check journal & transaction API","بررسی API سند و تراکنش")}</button>
+   {capError&&<p role="alert">{t("Inspection failed: ","بررسی ناموفق: ")}{capError}</p>}
+   {capability&&<div role="status"><p>{capability.checkedAt} · {capability.mutationNames.length} mutations</p><p>invoiceCreate: {String(capability.invoiceCreatePresent)} · moneyTransactionCreate: {String(capability.moneyTransactionCreatePresent)}</p><p>{t("Journal candidates: ","عملیات احتمالی سند: ")}{capability.journalCandidates.join(", ")||"—"}</p><p>{t("Payroll candidates: ","عملیات احتمالی حقوق: ")}{capability.payrollCandidates.join(", ")||"—"}</p><p>{t("Schema presence alone does not establish write permission or correct accounting semantics.","وجود عملیات در Schema به‌تنهایی مجوز نوشتن یا صحت سند حسابداری را ثابت نمی‌کند.")}</p><details><summary>{t("Technical evidence","شواهد فنی")}</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:11}}>{JSON.stringify(capability,null,2)}</pre><button type="button" onClick={()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(capability,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="linkoteq-wave-capabilities.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}}>{t("Download evidence JSON","دانلود نتیجه JSON")}</button></details></div>}
+  </section>}
   {message&&<p role="status">{message}</p>}
   {!data?<p>{t("Load Wave data to continue.","برای ادامه داده‌های Wave را دریافت کنید.")}</p>:<>
   <p>{t("Connected to","متصل به")} {data.businessName} · {data.accounts.length} {t("verified accounts","حساب تأییدشده")} · {data.writeEnabled?t("Draft transfer enabled","انتقال پیش‌نویس فعال"):t("Draft transfer disabled","انتقال پیش‌نویس غیرفعال")}</p>
