@@ -43,6 +43,7 @@ declare d public.accounting_documents%rowtype;v_lines jsonb;
 begin
  lock table public.accounting_lines in share row exclusive mode;
  lock table public.accounting_periods in share mode;
+ lock table public.accounting_accounts in share mode;
  select * into d from public.accounting_documents where id=p_journal for update;
  if not found or d.status<>'draft' or d.document_type<>'journal' or d.currency<>'CAD' or d.created_by<>p_actor or d.document_date<>p_date then raise exception 'invalid_payroll_journal';end if;
  if exists(select 1 from public.accounting_periods where p_date between start_date and end_date and status<>'open') then raise exception 'period_locked';end if;
