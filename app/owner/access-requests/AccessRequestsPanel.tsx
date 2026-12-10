@@ -43,6 +43,8 @@ export default function AccessRequestsPanel({ preview }: { preview?: PreviewData
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("pending");
   const [message, setMessage] = useState("");
+  const [rejectEmail,setRejectEmail]=useState<Record<string,string>>({});
+  const [rejectConfirmed,setRejectConfirmed]=useState<Record<string,boolean>>({});
 
   const load = useCallback(async () => {
     try {
@@ -100,6 +102,12 @@ export default function AccessRequestsPanel({ preview }: { preview?: PreviewData
         return;
       }
       const token = await accessToken();
+      if(!approve){
+        const target=requests.find(r=>r.request_id===requestId);
+        if(!target||!rejectConfirmed[requestId]||rejectEmail[requestId]?.trim().toLowerCase()!==target.employee_email.toLowerCase()||(notes[requestId]??"").trim().length<3)throw Error("Confirm the exact employee email and rejection reason first.");
+        const r=await fetch("/api/admin/access-manager/accounting/employee-lifecycle",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({action:"reject",profileId:target.user_id,email:rejectEmail[requestId],reason:notes[requestId],confirm:true})});
+        const result=await r.json();if(!r.ok||result.status!=="rejected")throw Error(result.error??"Reject not confirmed");await load();setMessage("Employee rejected; eligible test history removed.");return;
+      }
       const response = await fetch("/api/access-requests", {
         method: "POST",
         headers: {
@@ -277,13 +285,14 @@ export default function AccessRequestsPanel({ preview }: { preview?: PreviewData
                 >
                   Approve Selected Access
                 </button>
+                <div style={{width:"100%"}}><label>Reject employee: type exact email<input value={rejectEmail[request.request_id]??""} onChange={e=>{setRejectEmail(v=>({...v,[request.request_id]:e.target.value}));setRejectConfirmed(v=>({...v,[request.request_id]:false}))}}/></label><label><input type="checkbox" checked={rejectConfirmed[request.request_id]??false} onChange={e=>setRejectConfirmed(v=>({...v,[request.request_id]:e.target.checked}))}/> I confirm rejection removes eligible test time and contract records; financial history requires separate review.</label></div>
                 <button
                   type="button"
-                  disabled={busy === request.request_id}
+                  disabled={busy === request.request_id||!rejectConfirmed[request.request_id]||rejectEmail[request.request_id]?.trim().toLowerCase()!==request.employee_email.toLowerCase()||(notes[request.request_id]??"").trim().length<3}
                   onClick={() => void review(request.request_id, false)}
                   style={{ padding: "10px 16px" }}
                 >
-                  Reject Request
+                  Reject Employee
                 </button>
               </div>
             </details>

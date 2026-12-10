@@ -38,5 +38,6 @@ export async function requireAuthenticatedUser(authorization: string | null) {
     throw new Error("authentication_required");
   }
 
+  if (data.user.app_metadata?.role === "inactive_employee" || data.user.app_metadata?.user_type === "inactive_employee") throw new Error("forbidden");
   return { supabase, user: data.user };
 }

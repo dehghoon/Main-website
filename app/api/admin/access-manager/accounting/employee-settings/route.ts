@@ -7,17 +7,18 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const money=(n:unknown)=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0&&n<=100000000000;
 export async function GET(req:NextRequest){
  try{const {db}=await requireAccountingOwner(req.headers.get("authorization"));
- const [p,w,s]=await Promise.all([db.from("profiles").select("id,full_name,email,role").order("full_name"),db.from("payroll_workers").select("id,profile_id,employment_kind,start_date,active,payroll_compensation_versions(*)"),db.from("employee_payroll_settings").select("*")]);
- if(p.error||w.error||s.error)throw Error("employee_settings_unavailable");
+ const [p,w,s,l]=await Promise.all([db.from("profiles").select("id,full_name,email,role").order("full_name"),db.from("payroll_workers").select("id,profile_id,employment_kind,start_date,active,payroll_compensation_versions(*)"),db.from("employee_payroll_settings").select("*"),db.from("employee_lifecycle").select("profile_id,state")]);
+ if(p.error||w.error||s.error||l.error)throw Error("employee_settings_unavailable");
  const defaultManager=p.data.find(x=>x.email?.toLowerCase()==="dehghani.pmp@gmail.com"&&["manager","admin"].includes(x.role));
  if(!defaultManager)throw Error("default_manager_missing");
- return json({profiles:p.data,workers:w.data,settings:s.data,defaultManagerId:defaultManager.id});
+ return json({profiles:p.data,workers:w.data,settings:s.data,defaultManagerId:defaultManager.id,lifecycle:l.data});
  }catch(e){const r=commandCenterError(e);return json({error:r.error},r.status)}
 }
 export async function POST(req:NextRequest){
  try{const {db,user}=await requireAccountingOwner(req.headers.get("authorization"));
  const raw=await req.text();if(raw.length>10000)return json({error:"invalid_settings"},400);let b:any;try{b=JSON.parse(raw)}catch{return json({error:"invalid_settings"},400)}
  if(!uuid.test(b.profileId??"")||!uuid.test(b.managerId??"")||b.schedule!=="monthly_first"||b.confirm!==true)return json({error:"invalid_settings"},400);
+ const blocked=await db.from("employee_lifecycle").select("profile_id").in("profile_id",[b.profileId,b.managerId]);if(blocked.error||blocked.data.length)return json({error:"employee_inactive"},409);
  const [p,m]=await Promise.all([db.from("profiles").select("id").eq("id",b.profileId).maybeSingle(),db.from("profiles").select("id,role").eq("id",b.managerId).maybeSingle()]);
  if(p.error||m.error||!p.data||!m.data||!["manager","admin"].includes(m.data.role))return json({error:"invalid_manager_or_employee"},400);
  const au=await db.auth.admin.getUserById(b.managerId);if(au.error||!au.data.user?.email_confirmed_at)return json({error:"manager_not_verified"},400);
