@@ -20,11 +20,11 @@ export default function AccessManager() {
  type TranslationRecord={source:string;english:string};
  const textRecords=useRef(new WeakMap<Node,TranslationRecord>());
  const attributeRecords=useRef(new WeakMap<Element,Map<string,TranslationRecord>>());
- const [accountingInitial,setAccountingInitial]=useState(0);
  const [section,setSection]=useState<(typeof sections)[number]>("Operations");
  const [state,setState]=useState<"loading"|"denied"|"allowed"|"error">("loading");
  const [token,setToken]=useState("");
  const [owner,setOwner]=useState(false);
+ const [accountingInitial,setAccountingInitial]=useState(0);
  const [data,setData]=useState<Result|null>(null);
  const [page,setPage]=useState(0);
  const [error,setError]=useState("");
