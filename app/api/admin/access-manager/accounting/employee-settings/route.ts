@@ -17,7 +17,7 @@ export async function GET(req:NextRequest){
 export async function POST(req:NextRequest){
  try{const {db,user}=await requireAccountingOwner(req.headers.get("authorization"));
  const raw=await req.text();if(raw.length>10000)return json({error:"invalid_settings"},400);let b:any;try{b=JSON.parse(raw)}catch{return json({error:"invalid_settings"},400)}
- if(!uuid.test(b.profileId??"")||!uuid.test(b.managerId??"")||!["monthly_first","semimonthly_first_16"].includes(b.schedule)||b.confirm!==true)return json({error:"invalid_settings"},400);
+ if(!uuid.test(b.profileId??"")||!uuid.test(b.managerId??"")||b.schedule!=="monthly_first"||b.confirm!==true)return json({error:"invalid_settings"},400);
  const [p,m]=await Promise.all([db.from("profiles").select("id").eq("id",b.profileId).maybeSingle(),db.from("profiles").select("id,role").eq("id",b.managerId).maybeSingle()]);
  if(p.error||m.error||!p.data||!m.data||!["manager","admin"].includes(m.data.role))return json({error:"invalid_manager_or_employee"},400);
  const au=await db.auth.admin.getUserById(b.managerId);if(au.error||!au.data.user?.email_confirmed_at)return json({error:"manager_not_verified"},400);
