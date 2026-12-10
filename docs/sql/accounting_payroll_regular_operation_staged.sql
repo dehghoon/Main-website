@@ -23,7 +23,7 @@ alter table linkoteq_payroll_private.regular_operations enable row level securit
 revoke all on linkoteq_payroll_private.regular_operations from public,anon,authenticated,service_role;
 create function linkoteq_payroll_private.prepare_regular(p_actor uuid,p_worker uuid,p_year integer,p_expected integer,p_event jsonb,p_pdoc jsonb,p_journal_key uuid,p_description text)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare v linkoteq_payroll_private.regular_operations%rowtype; a jsonb; k text; n integer; v_count integer; v_paid integer; v_date date; v_period text; v_id uuid; v_journal uuid; v_lines jsonb; v_net bigint; v_gross bigint; v_cpp bigint; v_cpp2 bigint; v_ei bigint; v_ecpp bigint; v_ecpp2 bigint; v_eei bigint; v_tax bigint;
+declare v linkoteq_payroll_private.regular_operations%rowtype; a jsonb; k text; n integer; v_count integer; v_paid integer; v_date date; v_period text; v_id uuid; v_journal uuid; v_lines jsonb; v_net bigint; v_gross bigint; v_cpp bigint; v_cpp2 bigint; v_ei bigint; v_ecpp bigint; v_ecpp2 bigint; v_eei bigint; v_tax bigint; v_prior jsonb; v_prior_count integer; v_cpp_cap bigint; v_cpp2_cap bigint; v_ei_cap bigint; v_eei_cap bigint; v_ympe bigint;
 begin
  perform linkoteq_payroll_private.assert_owner_worker(p_actor,p_worker,p_year);
  if p_year not in (2026,2027) or p_expected is null or p_expected<1 or p_event is null or jsonb_typeof(p_event)<>'object' or p_event->>'kind' is distinct from 'PAY' or p_event->>'workerId' is distinct from p_worker::text or p_event->>'year' is distinct from p_year::text or p_event->>'payCount' is distinct from '1' or p_event->>'reversalOf' is not null then raise exception 'invalid_regular_event';end if;
@@ -47,6 +47,14 @@ begin
  if v_count<>p_expected then raise exception 'stale_ytd_version';end if;
  if not exists(select 1 from linkoteq_payroll_private.opening_evidence where worker_id=p_worker and tax_year=p_year) then raise exception 'payroll_opening_required';end if;
  if exists(select 1 from linkoteq_payroll_private.ytd_events where worker_id=p_worker and tax_year=p_year and (event->>'kind'='PAY' and event->>'periodKey'=v_period or event->>'kind' in ('PAY','OPENING') and (event->>'payCount')::integer>0 and (event->>'payDate')::date>=v_date)) then raise exception 'duplicate_or_out_of_order_pay';end if;
+ -- Recheck annual contribution limits and monthly count under the same lock.
+ select coalesce(sum((event->>'payCount')::integer),0)::integer,
+ jsonb_build_object('cpp',coalesce(sum((event->'amounts'->>'cppCents')::bigint),0),'cpp2',coalesce(sum((event->'amounts'->>'cpp2Cents')::bigint),0),'ei',coalesce(sum((event->'amounts'->>'eiCents')::bigint),0),'eei',coalesce(sum((event->'amounts'->>'employerEiCents')::bigint),0),'pensionable',coalesce(sum((event->'amounts'->>'pensionableCents')::bigint),0))
+ into v_prior_count,v_prior from linkoteq_payroll_private.ytd_events where worker_id=p_worker and tax_year=p_year;
+ if exists(select 1 from linkoteq_payroll_private.ytd_events where worker_id=p_worker and tax_year=p_year and event->>'kind' not in ('OPENING','PAY')) then raise exception 'history_correction_review_required';end if;
+ if p_year=2026 then v_cpp_cap:=423045;v_cpp2_cap:=41600;v_ei_cap:=112307;v_eei_cap:=157230;v_ympe:=7460000;
+ else v_cpp_cap:=420900;v_cpp2_cap:=42800;v_ei_cap:=116112;v_eei_cap:=162557;v_ympe:=7670000;end if;
+ if v_prior_count>=12 or (v_prior->>'cpp')::bigint+v_cpp>v_cpp_cap or (v_prior->>'cpp2')::bigint+v_cpp2>v_cpp2_cap or (v_prior->>'ei')::bigint+v_ei>v_ei_cap or (v_prior->>'eei')::bigint+v_eei>v_eei_cap or (v_cpp2>0 and (v_prior->>'pensionable')::bigint+v_gross<=v_ympe) then raise exception 'regular_annual_limit';end if;
  select count(*) into v_paid from linkoteq_payroll_private.regular_operations where worker_id=p_worker and tax_year=p_year and paid_at is not null;
  if v_paid<3 or p_pdoc is not null then
   if p_pdoc is null or p_pdoc->'reviewed' is distinct from 'true'::jsonb or coalesce(length(trim(p_pdoc->>'reference')),0) not between 3 and 200 or jsonb_typeof(p_pdoc->'amounts') is distinct from 'object' or (select count(*) from jsonb_object_keys(p_pdoc->'amounts'))<>7 then raise exception 'pdoc_comparison_required';end if;
@@ -76,7 +84,7 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare v linkoteq_payroll_private.regular_operations%rowtype;a jsonb;v_out jsonb;v_net bigint;
 begin
  perform linkoteq_payroll_private.assert_owner_worker(p_actor,p_worker,2026);
- if p_actual_date is null or p_actual_date>current_date or p_reference is null or length(trim(p_reference)) not between 3 and 200 or p_net is null then raise exception 'actual_payment_evidence_required';end if;
+ if p_actual_date is null or p_actual_date>(now() at time zone 'America/Toronto')::date or p_reference is null or length(trim(p_reference)) not between 3 and 200 or p_net is null then raise exception 'actual_payment_evidence_required';end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('regular-operation:'||p_worker::text,0));
  select * into v from linkoteq_payroll_private.regular_operations where worker_id=p_worker and period_key=p_period for update;
  if not found or v.event_id is distinct from p_event_id or v.pay_date<>p_actual_date then raise exception 'prepared_payment_mismatch';end if;

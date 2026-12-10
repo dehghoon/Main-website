@@ -7,7 +7,7 @@ import { buildEmployeePayrollDraft,monthlySalaryGross } from "@/lib/command-cent
 import { calculateRegularContributionShadow } from "@/lib/command-center/accounting/payroll-engine/contributions";
 import { calculateRegularTaxShadow } from "@/lib/command-center/accounting/payroll-engine/regular-tax";
 import { readPayrollHistory } from "@/lib/command-center/accounting/payroll-engine/ytd-storage";
-import {prepareRegularCalculation,checkPdoc,digest,stableUuid,deductionKeys} from "@/lib/command-center/accounting/payroll-engine/operation";
+import {prepareRegularCalculation,checkPdoc,digest,deductionKeys} from "@/lib/command-center/accounting/payroll-engine/operation";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers});
@@ -66,7 +66,7 @@ export async function POST(request:NextRequest){
      if(stored.state.activePeriodKeys.includes(b.month))return json({error:"payroll_period_already_recorded"},409);
      ytd=stored.state.ytd;
      historyVersion=stored.state.version;
-     priorRecorded=stored.events.filter(e=>e.kind==="PAY").length;
+     priorRecorded=stored.events.filter(e=>e.kind==="PAY"&&stored.state.activePeriodKeys.includes(e.periodKey??"")).length;
      historyReference="Supabase YTD revision "+historyVersion;
      historySource="supabase_readonly";
     }
@@ -95,7 +95,7 @@ export async function POST(request:NextRequest){
    const key=hex.slice(0,8)+"-"+hex.slice(8,12)+"-4"+hex.slice(13,16)+"-8"+hex.slice(17,20)+"-"+hex.slice(20,32);
    if(automaticPlan){
     const saved=await db.rpc("accounting_prepare_regular_pay",{p_actor:user.id,p_worker:w!.id,p_year:automaticPlan.event.year,p_expected:automaticPlan.version,p_event:automaticPlan.event,p_pdoc:pdocReview,p_journal_key:key,p_description:"Payroll draft "+b.month+" / "+employeeName+" (owner-reviewed Linkoteq engine)"});
-    if(saved.error)return {conflict:true as const,id:null};
+    if(saved.error){if(["regular_operation_conflict","idempotency_conflict","previous_pay_unconfirmed","stale_ytd_version","regular_annual_limit","pdoc_comparison_required","pdoc_amount_mismatch","duplicate_or_out_of_order_pay","period_locked"].includes(saved.error.message))return {conflict:true as const,id:null,error:saved.error.message};throw Error("payroll_operation_unconfirmed");}
     if(!saved.data||!uuid.test(saved.data.journalId??"")||saved.data.eventId!==automaticPlan.event.id||typeof saved.data.paid!=="boolean")throw Error("payroll_draft_save_failed");
     return {conflict:false as const,id:saved.data.journalId as string};
    }
@@ -106,7 +106,7 @@ export async function POST(request:NextRequest){
   }
   if(action==="save_journal"){
    const saved=await saveJournal();
-   if(saved.conflict)return json({error:"payroll_draft_exists_with_different_values"},409);
+   if(saved.conflict)return json({error:("error" in saved?saved.error:undefined)??"payroll_draft_exists_with_different_values"},409);
    return json({id:saved.id,status:"draft",posted:false},201);
   }
   const pdf=await PDFDocument.create();const page=pdf.addPage([612,792]);const font=await pdf.embedFont(StandardFonts.Helvetica);const bold=await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -123,7 +123,7 @@ export async function POST(request:NextRequest){
   let journalHeaders:Record<string,string>={};
   if(action==="prepare_both"){
    const saved=await saveJournal();
-   if(saved.conflict)return json({error:"payroll_draft_exists_with_different_values"},409);
+   if(saved.conflict)return json({error:("error" in saved?saved.error:undefined)??"payroll_draft_exists_with_different_values"},409);
    journalHeaders={"X-Linkoteq-Journal-Draft-Id":saved.id,"X-Linkoteq-Payroll-Status":"draft",...(automaticPlan?{"X-Linkoteq-Payroll-Event-Id":automaticPlan.event.id}:{})};
   }
   return new NextResponse(new Uint8Array(bytes).buffer,{headers:{...headers,...journalHeaders,"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="linkoteq-pay-statement-draft.pdf"'}});
