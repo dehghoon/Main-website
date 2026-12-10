@@ -125,3 +125,5 @@ test('automatic prepare requires current server calculation, owner PDOC comparis
  assert.equal(h.writes[0].args.p_event.amounts.grossCents,600000);assert.equal(h.writes[0].args.p_event.amounts.incomeTaxCents,preview.incomeTaxCents);
  assert.equal(h.writes[0].args.p_expected,1);assert.equal(h.writes[0].args.p_pdoc.reviewed,true);
 });
+
+test('payroll UX explicitly selects ordinary settings, requires review, explains disabled calculation, and separates manual drafts',()=>{const ui=fs.readFileSync('app/admin/access-manager/AccountingPayrollShadow.tsx','utf8'),parent=fs.readFileSync('app/admin/access-manager/AccountingPayroll.tsx','utf8');assert.match(ui,/const applyStandard=\(\)=>\{/);assert.match(ui,/setDisabledDeps\("0"\);setUnder19\("0"\);setExtraTax\("0"\);setTaxReviewed\(false\);setConfirmed\(false\)/);assert.match(ui,/Before calculating, complete:/);assert.match(ui,/Calculate payroll & deductions/);assert.match(ui,/if\(!ready\|\|busy\)return/);assert.match(parent,/Alternative: manually enter CRA deductions/);assert.match(parent,/does not update YTD/);});
