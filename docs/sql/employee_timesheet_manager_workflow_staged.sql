@@ -34,6 +34,14 @@ create unique index timesheet_review_approval_unique on public.timesheet_manager
 create schema if not exists linkoteq_timesheet_private;
 revoke all on schema linkoteq_timesheet_private from public,anon,authenticated;
 grant usage on schema linkoteq_timesheet_private to authenticated;
+create table linkoteq_timesheet_private.legacy_approval_archive(
+ approval_id uuid primary key references public.payroll_time_approvals(id),
+ original_record jsonb not null,
+ superseded_by uuid not null references auth.users(id),
+ superseded_at timestamptz not null default now()
+);
+alter table linkoteq_timesheet_private.legacy_approval_archive enable row level security;
+revoke all on linkoteq_timesheet_private.legacy_approval_archive from public,anon,authenticated,service_role;
 create function linkoteq_timesheet_private.default_manager() returns uuid language sql stable security definer set search_path='' as $$
  select p.id from public.profiles p join auth.users u on u.id=p.id
  where lower(u.email)='dehghani.pmp@gmail.com' and u.email_confirmed_at is not null and p.role in ('manager','admin')
@@ -63,7 +71,11 @@ begin
   if p_start+interval '1 month' > (now() at time zone 'America/Toronto')::date then raise exception 'period_not_closed'; end if;
   select * into v_old from public.payroll_time_approvals where profile_id=p_profile and period_start=p_start;
   if found then
-   if v_old.source_snapshot is distinct from v_snapshot or v_old.approved_entry_ids is distinct from v_ids or v_old.approved_minutes<>v_minutes then raise exception 'legacy_approval_conflict'; end if;
+   if v_old.source_snapshot is distinct from v_snapshot or v_old.approved_entry_ids is distinct from v_ids or v_old.approved_minutes<>v_minutes then
+    if exists(select 1 from linkoteq_payroll_private.regular_operations op join public.payroll_workers w on w.id=op.worker_id where w.profile_id=p_profile and op.period_key=to_char(p_start,'YYYY-MM')) then raise exception 'legacy_approval_conflict';end if;
+    insert into linkoteq_timesheet_private.legacy_approval_archive(approval_id,original_record,superseded_by) values(v_old.id,to_jsonb(v_old),v_actor);
+    update public.payroll_time_approvals set source_snapshot=v_snapshot,approved_entry_ids=v_ids,approved_minutes=v_minutes,approved_by=v_actor,approved_at=now() where id=v_old.id;
+   end if;
    v_id:=v_old.id;
   else
    insert into public.payroll_time_approvals(profile_id,period_start,source_snapshot,approved_entry_ids,approved_minutes,approved_by) values(p_profile,p_start,v_snapshot,v_ids,v_minutes,v_actor) returning id into v_id;

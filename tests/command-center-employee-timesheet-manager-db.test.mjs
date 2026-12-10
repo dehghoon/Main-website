@@ -11,7 +11,8 @@ test('manager review SQL: explicit default, assignment, exact snapshots, comment
  grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;
  create table public.profiles(id uuid primary key,full_name text,role text);
  create table public.time_entries(id uuid primary key,user_id uuid references public.profiles(id),work_date date,start_time time,end_time time,duration_minutes integer,description text);
- create table public.payroll_time_approvals(id uuid primary key default gen_random_uuid(),profile_id uuid,period_start date,source_snapshot jsonb,approved_entry_ids uuid[],approved_minutes bigint,approved_by uuid,unique(profile_id,period_start));
+ create table public.payroll_time_approvals(id uuid primary key default gen_random_uuid(),profile_id uuid,period_start date,source_snapshot jsonb,approved_entry_ids uuid[],approved_minutes bigint,approved_by uuid,approved_at timestamptz default now(),unique(profile_id,period_start));
+ create schema linkoteq_payroll_private;create table linkoteq_payroll_private.regular_operations(worker_id uuid,period_key text);create table public.payroll_workers(id uuid,profile_id uuid);
  create table public.accounting_audit_events(actor_id uuid,action text,target_type text,target_id uuid);
  insert into auth.users values ('${id(1)}','dehghani.pmp@gmail.com',now()),('${id(2)}','employee@example.test',now()),('${id(3)}','manager@example.test',now()),('${id(4)}','outsider@example.test',now());
  insert into public.profiles values ('${id(1)}','Owner','manager'),('${id(2)}','Worker','member'),('${id(3)}','Other manager','manager'),('${id(4)}','Unrelated','member');
@@ -28,10 +29,11 @@ test('manager review SQL: explicit default, assignment, exact snapshots, comment
  await db.exec('reset role');assert.equal((await db.query('select count(*)::int n from public.payroll_time_approvals')).rows[0].n,0);
  await db.query("insert into public.employee_payroll_settings(profile_id,manager_id,pay_schedule,updated_by) values($1,$2,'monthly_first',$3)",[id(2),id(3),id(1)]);
  await actor(1);await assert.rejects(review('approve'),/reviewer_not_assigned/);
+ await db.exec('reset role');await db.query("insert into public.payroll_time_approvals(profile_id,period_start,source_snapshot,approved_entry_ids,approved_minutes,approved_by) values($1,'2025-01-01',$2::jsonb,'{}',0,$3)",[id(2),JSON.stringify(snap.map(({id,work_date,duration_minutes})=>({id,work_date,duration_minutes}))),id(1)]);
  await actor(3);await review('approve');await assert.rejects(review('reject'),/approved_period_locked/);await review('comment','Approved note');
  await actor(2);const own=(await db.query('select public.timesheet_my_reviews() as r')).rows[0].r;assert.equal(own.length,4);assert.ok(own.some(x=>x.action==='approve'));
  await actor(4);assert.deepEqual((await db.query('select public.timesheet_my_reviews() as r')).rows[0].r,[]);
- await db.exec('reset role');assert.equal((await db.query('select approved_minutes::int n from public.payroll_time_approvals')).rows[0].n,60);
+ await db.exec('reset role');assert.equal((await db.query("select (original_record->>'approved_minutes')::int n from linkoteq_timesheet_private.legacy_approval_archive")).rows[0].n,0);assert.equal((await db.query('select approved_minutes::int n from public.payroll_time_approvals')).rows[0].n,60);
  await assert.rejects(db.query("update public.time_entries set description='changed'"),/approved_timesheet_locked/);
  await assert.rejects(db.query("delete from public.time_entries"),/approved_timesheet_locked/);
  await assert.rejects(db.query("insert into public.time_entries values ($1,$2,'2025-01-04','09:00','10:00',60,'late')",[id(6),id(2)]),/approved_timesheet_locked/);
