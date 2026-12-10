@@ -127,3 +127,13 @@ test('automatic prepare requires current server calculation, owner PDOC comparis
 });
 
 test('payroll UX explicitly selects ordinary settings, requires review, explains disabled calculation, and separates manual drafts',()=>{const ui=fs.readFileSync('app/admin/access-manager/AccountingPayrollShadow.tsx','utf8'),parent=fs.readFileSync('app/admin/access-manager/AccountingPayroll.tsx','utf8');assert.match(ui,/const applyStandard=\(\)=>\{/);assert.match(ui,/setDisabledDeps\("0"\);setUnder19\("0"\);setExtraTax\("0"\);setTaxReviewed\(false\);setConfirmed\(false\)/);assert.match(ui,/Before calculating, complete:/);assert.match(ui,/Calculate payroll & deductions/);assert.match(ui,/if\(!ready\|\|busy\)return/);assert.match(parent,/Alternative: manually enter CRA deductions/);assert.match(parent,/does not update YTD/);});
+
+test('tax source selection and first-pay preview remove reference typing without silently assuming zero or writing history',async()=>{
+ const ui=fs.readFileSync('app/admin/access-manager/AccountingPayrollShadow.tsx','utf8');
+ assert.match(ui,/taxSource==="signed_forms"/);assert.match(ui,/taxSource==="electronic_forms"/);assert.match(ui,/taxSource==="other"\&\&/);
+ assert.match(ui,/reference:reviewedTaxReference/);assert.match(ui,/history==="none"\?firstPayReference/);
+ assert.match(ui,/setHistory\("database"\)/);assert.match(ui,/selectHistory\("none"\)/);
+ assert.match(ui,/const selectHistory=.*changed\(\)/);assert.match(ui,/const changed=.*setConfirmed\(false\)/);
+ const h=harness();const r=await h.post({...shadowBody,shadow:{...shadowBody.shadow,historyMode:"manual",historyReference:"Owner-attested first pay with this employer in 2026; preview only",taxProfile:reviewedTax}});
+ assert.equal(r.status,200);const b=await r.json();assert.equal(b.historySource,"manual_preview");assert.equal(b.operational,null);assert.equal(b.canFinalize,false);assert.ok(b.incomeTaxCents>0);assert.equal(h.writes.length,0);
+});
