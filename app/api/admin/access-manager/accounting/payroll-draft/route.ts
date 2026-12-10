@@ -7,6 +7,7 @@ import { buildEmployeePayrollDraft,monthlySalaryGross } from "@/lib/command-cent
 import { calculateRegularContributionShadow } from "@/lib/command-center/accounting/payroll-engine/contributions";
 import { calculateRegularTaxShadow } from "@/lib/command-center/accounting/payroll-engine/regular-tax";
 import { readPayrollHistory } from "@/lib/command-center/accounting/payroll-engine/ytd-storage";
+import {prepareRegularCalculation,checkPdoc,digest,stableUuid,deductionKeys} from "@/lib/command-center/accounting/payroll-engine/operation";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers});
@@ -16,7 +17,8 @@ export async function POST(request:NextRequest){
  try{
   const {db,user}=await requireAccountingOwner(request.headers.get("authorization"));
   let b:any;try{const raw=await request.text();if(raw.length>16000)throw Error();b=JSON.parse(raw)}catch{return json({error:"invalid_request"},400)}
-  const shadow=b?.action==="shadow_calculate";
+  const automatic=b?.action==="automatic_prepare";
+  const shadow=b?.action==="shadow_calculate"||automatic;
   if(!b||!uuid.test(b.profileId??"")||!/^\d{4}-(0[1-9]|1[0-2])$/.test(b.month??"")||!/^\d{4}-\d{2}-\d{2}$/.test(b.payDate??"")||!["full_time","part_time"].includes(b.kind)||(!shadow&&(b.reviewed!==true||typeof b.reference!=="string"||!b.reference.trim()||b.reference.length>200)))return json({error:"invalid_payroll_draft"},400);
   const payDate=new Date(b.payDate+"T00:00:00Z");if(!Number.isFinite(payDate.getTime())||payDate.toISOString().slice(0,10)!==b.payDate||b.payDate<b.month+"-01")return json({error:"invalid_pay_date"},400);
   const fields=["incomeTaxCents","cppCents","cpp2Cents","eiCents","employerCppCents","employerCpp2Cents","employerEiCents"];
@@ -46,12 +48,14 @@ export async function POST(request:NextRequest){
 
   // The shadow action uses the same verified agreement and approved time as the existing draft path.
   // Stored YTD is read only from the worker resolved by the server. Manual input is explicitly a preview, not evidence.
+  let automaticPlan:ReturnType<typeof prepareRegularCalculation>|null=null;
+  let pdocReview:ReturnType<typeof checkPdoc>=null;
   if(shadow){
    try{
     const s=b.shadow;
     if(s?.historyMode!==undefined&&!["manual","database"].includes(s.historyMode))return json({error:"invalid_history_mode"},400);
     let historySource:"manual_preview"|"supabase_readonly"="manual_preview",historyVersion:number|null=null;
-    let ytd=s?.ytd,historyReference=s?.historyReference;
+    let ytd=s?.ytd,historyReference=s?.historyReference,priorRecorded=0;
     if(s?.historyMode==="database"){
      if(s.ytd!==undefined||s.historyReference!==undefined||!uuid.test(w.id??""))return json({error:"invalid_database_history_request"},400);
      if(s.historyReviewed!==true)return json({error:"history_review_required"},400);
@@ -62,23 +66,39 @@ export async function POST(request:NextRequest){
      if(stored.state.activePeriodKeys.includes(b.month))return json({error:"payroll_period_already_recorded"},409);
      ytd=stored.state.ytd;
      historyVersion=stored.state.version;
+     priorRecorded=stored.events.filter(e=>e.kind==="PAY").length;
      historyReference="Supabase YTD revision "+historyVersion;
      historySource="supabase_readonly";
     }
     const input:Parameters<typeof calculateRegularContributionShadow>[0]={payDate:b.payDate,frequency:"monthly",province:"ON",grossCents:gross,cppStatus:s?.cppStatus,eiStatus:s?.eiStatus,exemptionReference:s?.exemptionReference,historyReference,historyReviewed:s?.historyReviewed,regularCashOnly:s?.regularCashOnly,fullYearEligibility:s?.fullYearEligibility,standardEmployerEi:s?.standardEmployerEi,ytd};
     const result=s?.taxProfile===undefined?calculateRegularContributionShadow(input):calculateRegularTaxShadow(input,s.taxProfile);
-    return json({...result,historySource,historyVersion,priorPayCount:ytd?.payCount});
+    if(historySource==="supabase_readonly"&&historyVersion!==null&&s.taxProfile!==undefined&&s.cppStatus==="subject"&&s.eiStatus==="subject"){
+     const sourceHash=digest([b.profileId,b.month,agreement.basis,rate,minutes,time.data.map(tuple),snapshot.approved_entry_ids]);
+     automaticPlan=prepareRegularCalculation(input,s.taxProfile,w.id,b.month,historyVersion,sourceHash,priorRecorded);
+    }
+    if(!automatic)return json({...result,historySource,historyVersion,priorPayCount:ytd?.payCount,operational:automaticPlan?{calculationHash:automaticPlan.calculationHash,pdocRequired:automaticPlan.pdocRequired,priorRecorded:automaticPlan.priorRecorded}:null});
+    if(!automaticPlan||b.confirmPrepare!==true||b.calculationHash!==automaticPlan.calculationHash)return json({error:"reviewed_current_calculation_required"},409);
+    pdocReview=checkPdoc(automaticPlan.pdocRequired,automaticPlan.event.amounts,b.pdoc??null);
+    for(const k of deductionKeys)b[k]=automaticPlan.event.amounts[k];
+    b.reference=pdocReview?"Owner PDOC check: "+pdocReview.reference:"Engine calculation; owner approved";
+    b.reviewed=true;
    }catch(e){const error=e instanceof Error?e.message:"invalid_shadow_input";return json({error:/^[a-z_]+$/.test(error)?error:"invalid_shadow_input"},400);}
   }
   let result:ReturnType<typeof buildEmployeePayrollDraft>;
-  try{result=buildEmployeePayrollDraft({kind:b.kind,grossCents:gross,date:b.payDate,direct:false,deductions:{incomeTaxCents:b.incomeTaxCents,cppCents:b.cppCents,cpp2Cents:b.cpp2Cents,eiCents:b.eiCents,employerCppCents:b.employerCppCents,employerCpp2Cents:b.employerCpp2Cents,employerEiCents:b.employerEiCents,source:"CRA_PDOC",taxYear:payDate.getUTCFullYear(),reference:b.reference}})}catch{return json({error:"invalid_payroll_amounts"},400)}
-  const action=b.action??"pdf";
+  try{result=buildEmployeePayrollDraft({kind:b.kind,grossCents:gross,date:b.payDate,direct:false,deductions:{incomeTaxCents:b.incomeTaxCents,cppCents:b.cppCents,cpp2Cents:b.cpp2Cents,eiCents:b.eiCents,employerCppCents:b.employerCppCents,employerCpp2Cents:b.employerCpp2Cents,employerEiCents:b.employerEiCents,source:automatic?"LINKOTEQ_REVIEWED_ENGINE":"CRA_PDOC",taxYear:payDate.getUTCFullYear(),reference:b.reference}})}catch{return json({error:"invalid_payroll_amounts"},400)}
+  const action=automatic?"prepare_both":b.action??"pdf";
   if(!["pdf","save_journal","prepare_both"].includes(action))return json({error:"invalid_action"},400);
   const employeeName=person.data.full_name;
   async function saveJournal(){
    // Stable per employee/pay month; changed amounts require an explicit correction workflow.
    const hex=createHash("sha256").update("linkoteq-payroll-draft-v1:"+b.profileId+":"+b.month).digest("hex");
    const key=hex.slice(0,8)+"-"+hex.slice(8,12)+"-4"+hex.slice(13,16)+"-8"+hex.slice(17,20)+"-"+hex.slice(20,32);
+   if(automaticPlan){
+    const saved=await db.rpc("accounting_prepare_regular_pay",{p_actor:user.id,p_worker:w!.id,p_year:automaticPlan.event.year,p_expected:automaticPlan.version,p_event:automaticPlan.event,p_pdoc:pdocReview,p_journal_key:key,p_description:"Payroll draft "+b.month+" / "+employeeName+" (owner-reviewed Linkoteq engine)"});
+    if(saved.error)return {conflict:true as const,id:null};
+    if(!saved.data||!uuid.test(saved.data.journalId??"")||saved.data.eventId!==automaticPlan.event.id||typeof saved.data.paid!=="boolean")throw Error("payroll_draft_save_failed");
+    return {conflict:false as const,id:saved.data.journalId as string};
+   }
    const saved=await db.rpc("accounting_save_journal_draft",{p_actor:user.id,p_key:key,p_date:b.payDate,p_description:"Payroll draft "+b.month+" / "+employeeName+" (owner-entered CRA amounts)",p_lines:result.journal.lines.map(l=>({code:l.accountCode,debit:l.debitCents,credit:l.creditCents}))});
    if(saved.error){if(saved.error.message==="idempotency_conflict")return {conflict:true as const,id:null};throw Error("payroll_draft_save_failed")}
    if(typeof saved.data!=="string"||!uuid.test(saved.data))throw Error("payroll_draft_save_failed");
@@ -98,13 +118,13 @@ export async function POST(request:NextRequest){
   text("Approved Timesheet hours: "+(minutes/60).toFixed(2));text((agreement.basis==="annual_salary"?"Agreed annual salary: ":"Agreed hourly rate: ")+cad(rate));y-=8;
   text("Gross salary: "+cad(result.grossCents),14,true);text("Income tax (combined): "+cad(b.incomeTaxCents));text("CPP: "+cad(b.cppCents));text("CPP2: "+cad(b.cpp2Cents));text("EI: "+cad(b.eiCents));text("Net draft pay: "+cad(result.netCents),14,true);
   y-=8;text("Employer contributions (separate): "+cad(result.employerContributionCents));text("Deduction reference: "+b.reference);
-  y-=8;text("Owner-entered CRA PDOC amounts; not independently verified.",10);text("Base earnings draft only. No overtime, leave or vacation adjustments.",10);text("Not an issued statutory pay statement or a payment instruction.",10);text("No journal posted, no Wave transfer, no payment.",10);
+  y-=8;text(automatic?(pdocReview?"Owner-attested PDOC comparison matched.":"Linkoteq engine; owner reviewed."):"Owner-entered CRA PDOC amounts; not independently verified.",10);text("Base earnings draft only. No overtime, leave or vacation adjustments.",10);text("Not an issued statutory pay statement or a payment instruction.",10);text("No journal posted, no Wave transfer, no payment.",10);
   const bytes=await pdf.save();
   let journalHeaders:Record<string,string>={};
   if(action==="prepare_both"){
    const saved=await saveJournal();
    if(saved.conflict)return json({error:"payroll_draft_exists_with_different_values"},409);
-   journalHeaders={"X-Linkoteq-Journal-Draft-Id":saved.id,"X-Linkoteq-Payroll-Status":"draft"};
+   journalHeaders={"X-Linkoteq-Journal-Draft-Id":saved.id,"X-Linkoteq-Payroll-Status":"draft",...(automaticPlan?{"X-Linkoteq-Payroll-Event-Id":automaticPlan.event.id}:{})};
   }
   return new NextResponse(new Uint8Array(bytes).buffer,{headers:{...headers,...journalHeaders,"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="linkoteq-pay-statement-draft.pdf"'}});
  }catch(e){const r=commandCenterError(e);return json({error:r.error},r.status)}
