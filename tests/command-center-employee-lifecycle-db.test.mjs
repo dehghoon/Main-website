@@ -19,7 +19,7 @@ test('employee contract edits preserve history, stop preserves records, reject c
  create table public.time_entries(id uuid primary key,user_id uuid);
  create table public.payroll_time_approvals(id uuid primary key,profile_id uuid,period_start date);
  create table public.timesheet_manager_review_events(profile_id uuid,period_start date default '2026-01-01',action text default 'comment',comment text default 'Synthetic',actor_id uuid,created_at timestamptz default now(),source_snapshot jsonb default '[]',id uuid default gen_random_uuid());
- create function linkoteq_timesheet_private.can_review(uuid) returns boolean language sql stable as $select false$;
+ create function linkoteq_timesheet_private.can_review(uuid) returns boolean language sql stable as $$select false$$;
  create table linkoteq_timesheet_private.legacy_approval_archive(approval_id uuid);
  create table public.employee_payroll_settings(profile_id uuid,manager_id uuid);
  create table public.platform_employee_permissions(user_id uuid);
