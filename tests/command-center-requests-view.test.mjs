@@ -14,8 +14,9 @@ const catalog=[{permission:'requested.permission',area:'Test',label:'Requested p
 const render=()=>renderToStaticMarkup(React.createElement(c.exports.default,{preview:{requests:[request],catalog}}));
 test('collapsed request retains every catalog permission, checkbox and original review action',()=>{
  const html=render();
- for(const text of ['Requested permission','Existing permission','Approve Selected Access','Reject Request','Review note','Search email','Pending','Approved','Rejected'])assert.ok(html.includes(text),text);
- assert.equal((html.match(/type="checkbox"/g)??[]).length,catalog.length);
+ for(const text of ['Requested permission','Existing permission','Approve Selected Access','Reject Employee','Review note','Search email','Pending','Approved','Rejected'])assert.ok(html.includes(text),text);
+ assert.equal((html.match(/type="checkbox"/g)??[]).length,catalog.length+1);
  assert.ok(html.includes('<details'));
  assert.ok(!html.includes('checked=""'));
+ assert.ok(html.includes('type exact email'));assert.ok(html.includes('financial history requires separate review'));
 });

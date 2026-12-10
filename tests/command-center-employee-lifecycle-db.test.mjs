@@ -42,6 +42,9 @@ test('employee contract edits preserve history, stop preserves records, reject c
  insert into linkoteq_timesheet_private.legacy_approval_archive values ('${id(12)}');
  insert into linkoteq_payroll_private.ytd_events values ('${id(7)}','{"kind":"PAY","periodKey":"2026-01"}');
  `);
+ const draftKey=(await db.query("select substr(h,1,8)||'-'||substr(h,9,4)||'-4'||substr(h,14,3)||'-8'||substr(h,18,3)||'-'||substr(h,21,12) as k from (select encode(sha256(convert_to($1,'UTF8')),'hex') h) q",['linkoteq-payroll-draft-v1:'+id(2)+':2026-01'])).rows[0].k;
+ await db.query("insert into public.accounting_documents values ($1,$2,'draft','journal'),($3,'other','draft','journal')",[id(13),draftKey,id(14)]);
+ await db.query("insert into public.accounting_lines values ($1),($2)",[id(13),id(14)]);
  await db.exec(fs.readFileSync('docs/sql/employee_lifecycle_amendment_staged.sql','utf8'));
  const q=async(s,p=[]) => (await db.query(s,p)).rows[0]?.r;
  const action=(target,a,actor=id(1))=>q('select public.accounting_employee_lifecycle($1,$2,$3,$4) r',[actor,target,a,'Reviewed test']);
@@ -53,6 +56,7 @@ test('employee contract edits preserve history, stop preserves records, reject c
  assert.equal((await action(id(2),'reject')).deletedEntries,1);assert.equal((await action(id(2),'reject')).replayed,true);
  await db.exec('reset role');const count=async(s)=>(await db.query(s)).rows[0].n;
  assert.equal(await count('select count(*)::int n from public.time_entries'),2);
+ assert.equal(await count('select count(*)::int n from public.accounting_documents'),1);assert.equal(await count('select count(*)::int n from public.accounting_lines'),1);
  assert.equal(await count('select count(*)::int n from public.payroll_workers'),2);
  assert.equal(await count('select count(*)::int n from public.payroll_compensation_versions'),0);
  assert.equal(await count('select count(*)::int n from public.payroll_time_approvals'),0);

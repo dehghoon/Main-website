@@ -53,10 +53,10 @@ grant execute on function linkoteq_timesheet_private.is_inactive(uuid) to authen
 -- Existing access tokens cannot read or mutate Timesheet even before expiry.
 create policy stopped_employee_timesheet_deny on public.time_entries as restrictive for all to authenticated using(not linkoteq_timesheet_private.is_inactive((select auth.uid()))) with check(not linkoteq_timesheet_private.is_inactive((select auth.uid())));
 create policy stopped_employee_profiles_deny on public.profiles as restrictive for all to authenticated using(not linkoteq_timesheet_private.is_inactive((select auth.uid()))) with check(not linkoteq_timesheet_private.is_inactive((select auth.uid())));
-create function linkoteq_timesheet_private.prevent_inactive_profile_role() returns trigger language plpgsql security definer set search_path='' as $
+create function linkoteq_timesheet_private.prevent_inactive_profile_role() returns trigger language plpgsql security definer set search_path='' as $$
 begin
  if new.role<>'member' and linkoteq_timesheet_private.is_inactive(new.id) then raise exception 'employee_inactive';end if;return new;
-end $;
+end $$;
 create trigger prevent_inactive_role before update of role on public.profiles for each row execute function linkoteq_timesheet_private.prevent_inactive_profile_role();
 revoke all on function linkoteq_timesheet_private.prevent_inactive_profile_role() from public,anon,authenticated,service_role;
 create function linkoteq_timesheet_private.prevent_inactive_grant() returns trigger language plpgsql security definer set search_path='' as $$
