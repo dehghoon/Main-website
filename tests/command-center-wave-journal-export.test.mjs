@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';import ts from 'typescript';
+const ctx={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/command-center/accounting/wave-journal-export.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,ctx);
+const exportCsv=ctx.exports.waveJournalCsv;
+const j={id:"synthetic",date:"2026-11-01",description:"Payroll",lines:[{code:"6010",name:"Wages",debitCents:10000,creditCents:0,waveAccountId:null},{code:"2100",name:"=unsafe",debitCents:0,creditCents:10000,waveAccountId:"mapped"}]};
+test('Wave worksheet preserves balanced debit and credit, indicates unmapped accounts, never claims transfer',()=>{const r=exportCsv(j);assert.equal(r.debitCents,10000);assert.equal(r.creditCents,10000);assert.equal(r.unmapped.join(','),'6010');assert.match(r.csv,/100\.00/);assert.match(r.csv,/NOT TRANSFERRED/);assert.match(r.csv,/'=unsafe/);assert.throws(()=>exportCsv({...j,lines:[j.lines[0],{...j.lines[1],creditCents:9999}]}),/unbalanced_journal/)});
