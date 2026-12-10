@@ -23,20 +23,30 @@ export async function POST(request:NextRequest){
   const payDate=new Date(b.payDate+"T00:00:00Z");if(!Number.isFinite(payDate.getTime())||payDate.toISOString().slice(0,10)!==b.payDate||b.payDate<b.month+"-01")return json({error:"invalid_pay_date"},400);
   const fields=["incomeTaxCents","cppCents","cpp2Cents","eiCents","employerCppCents","employerCpp2Cents","employerEiCents"];
   if(!shadow&&fields.some(k=>!integer(b[k])))return json({error:"deductions_required"},400);
-  const [person,time,worker,approval]=await Promise.all([
+  const [person,time,worker,approval,review,settings]=await Promise.all([
    db.from("profiles").select("id,full_name").eq("id",b.profileId).maybeSingle(),
    db.from("time_entries").select("id,work_date,duration_minutes",{count:"exact"}).eq("user_id",b.profileId).gte("work_date",b.month+"-01").lt("work_date",new Date(Date.UTC(Number(b.month.slice(0,4)),Number(b.month.slice(5,7)),1)).toISOString().slice(0,10)).order("work_date").order("id").limit(1000),
    db.from("payroll_workers").select("id,employment_kind,classification_reviewed,province_of_employment,start_date,end_date,active,payroll_compensation_versions(effective_from,effective_to,basis,annual_salary_cents,hourly_rate_cents)").eq("profile_id",b.profileId).maybeSingle(),
-   db.from("payroll_time_approvals").select("source_snapshot,approved_entry_ids,approved_minutes").eq("profile_id",b.profileId).eq("period_start",b.month+"-01").maybeSingle()
+   db.from("payroll_time_approvals").select("id,source_snapshot,approved_entry_ids,approved_minutes").eq("profile_id",b.profileId).eq("period_start",b.month+"-01").maybeSingle(),
+   db.from("timesheet_manager_review_events").select("approval_id").eq("profile_id",b.profileId).eq("period_start",b.month+"-01").eq("action","approve").maybeSingle(),
+   db.from("employee_payroll_settings").select("pay_schedule,tax_profile,cpp_status,ei_status,exemption_reference").eq("profile_id",b.profileId).maybeSingle()
   ]);
   if(person.error||time.error||!person.data||!time.data||time.count!==time.data.length||time.data.some(t=>!Number.isSafeInteger(t.duration_minutes)||t.duration_minutes<0))throw Error("payroll_source_unavailable");
-  if(worker.error||approval.error)throw Error("payroll_agreement_unavailable");
+  if(worker.error||approval.error||review.error||settings.error)throw Error("payroll_agreement_unavailable");
   const start=b.month+"-01",end=new Date(Date.UTC(Number(b.month.slice(0,4)),Number(b.month.slice(5,7)),0)).toISOString().slice(0,10);
   const w=worker.data;
   const agreements=w?.payroll_compensation_versions.filter((x:{effective_from:string;effective_to:string|null})=>x.effective_from<=start&&(!x.effective_to||x.effective_to>=end))??[];
   if(!w||!w.active||!w.classification_reviewed||w.province_of_employment!=="ON"||w.employment_kind!==b.kind||w.start_date>start||(w.end_date&&w.end_date<end)||agreements.length!==1||!["annual_salary","hourly"].includes(agreements[0].basis))return json({error:"saved_agreement_required"},409);
   const tuple=(x:{id:string;work_date:string;duration_minutes:number})=>[x.id,x.work_date,x.duration_minutes];
   const snapshot=approval.data;
+  if(!snapshot||!review.data||review.data.approval_id!==snapshot.id)return json({error:"manager_approval_required"},409);
+  if(settings.data?.pay_schedule==="semimonthly_first_16")return json({error:"semimonthly_not_enabled"},409);
+  if(b.useSavedProfile===true){
+   if(!shadow||!settings.data?.tax_profile||settings.data.tax_profile.year!==payDate.getUTCFullYear()||!settings.data.cpp_status||!settings.data.ei_status)return json({error:"employee_tax_profile_required"},409);
+   const expected=new Date(Date.UTC(Number(b.month.slice(0,4)),Number(b.month.slice(5,7)),1)).toISOString().slice(0,10);
+   if(b.payDate!==expected||settings.data.pay_schedule!=="monthly_first")return json({error:"saved_pay_schedule_required"},409);
+   b.shadow={...b.shadow,cppStatus:settings.data.cpp_status,eiStatus:settings.data.ei_status,exemptionReference:settings.data.exemption_reference??"",taxProfile:settings.data.tax_profile};
+  }
   if(!snapshot||!Array.isArray(snapshot.source_snapshot)||JSON.stringify(snapshot.source_snapshot.map(tuple))!==JSON.stringify(time.data.map(tuple))||!Array.isArray(snapshot.approved_entry_ids))return json({error:"current_time_approval_required"},409);
   const minutes=Number(snapshot.approved_minutes);
   const selected=new Set(snapshot.approved_entry_ids);

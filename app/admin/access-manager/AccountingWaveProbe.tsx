@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import AccountingTimesheet from "./AccountingTimesheet";
 import AccountingFoundation from "./AccountingFoundation";
-import AccountingPayroll from "./AccountingPayroll";
+import AccountingPayroll from "./AccountingPayrollQueue";
 import AccountingWaveSync from "./AccountingWaveSync";
 import styles from "./operations.module.css";
 
