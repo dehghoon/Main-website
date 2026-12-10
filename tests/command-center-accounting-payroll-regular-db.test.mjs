@@ -18,7 +18,7 @@ test('actual SQL: preparation is unpaid, first three PDOC checks, immutable manu
  create table public.accounting_accounts(id uuid primary key default gen_random_uuid(),code text unique,is_active boolean,is_postable boolean,currency text);
  insert into public.accounting_accounts(code,is_active,is_postable) select unnest(array['6010','6020','6030','2100','2110','2120','2130','2140']),true,true;
  insert into auth.users values ('${actor}'),('${other}');insert into public.accounting_role_grants values ('${actor}','owner');insert into public.payroll_workers values ('${worker}',true,'full_time','ON');insert into storage.buckets values ('linkoteq-accounting-receipts',false);`);
- for(const file of ['docs/sql/accounting_draft_write_v1.sql','supabase/migrations/20261209175929_linkoteq_payroll_ytd_readonly.sql','supabase/migrations/20261209191348_linkoteq_payroll_opening_evidence.sql','docs/sql/accounting_payroll_regular_operation_staged.sql'])await db.exec(fs.readFileSync(file,'utf8'));
+ for(const file of ['docs/sql/accounting_draft_write_v1.sql','supabase/migrations/20261209175929_linkoteq_payroll_ytd_readonly.sql','supabase/migrations/20261209191348_linkoteq_payroll_opening_evidence.sql','supabase/migrations/20261210021650_linkoteq_regular_payroll_operation.sql'])await db.exec(fs.readFileSync(file,'utf8'));
  await db.query('insert into storage.objects values ($1,$2)',['linkoteq-accounting-receipts',path]);
  const q=async(sql,params=[])=>(await db.query(sql,params)).rows[0]?.r;
  const prep=(n,version,pdoc=review,event=pay(n),who=actor)=>q('select public.accounting_prepare_regular_pay($1,$2,2026,$3,$4::jsonb,$5::jsonb,$6,$7) as r',[who,worker,version,JSON.stringify(event),pdoc===null?null:JSON.stringify(pdoc),id(100+n),'Synthetic draft '+n]);
