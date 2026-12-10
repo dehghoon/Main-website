@@ -121,4 +121,20 @@ create function public.accounting_employee_lifecycle(p_actor uuid,p_profile uuid
 grant usage on schema linkoteq_timesheet_private to service_role;
 revoke all on function linkoteq_timesheet_private.assert_lifecycle_owner(uuid),linkoteq_timesheet_private.amend_contract(uuid,uuid,uuid,date,text,bigint,text),linkoteq_timesheet_private.change_employee_state(uuid,uuid,text,text),linkoteq_timesheet_private.prevent_inactive_grant(),public.accounting_amend_contract(uuid,uuid,uuid,date,text,bigint,text),public.accounting_employee_lifecycle(uuid,uuid,text,text) from public,anon,authenticated,service_role;
 grant execute on function linkoteq_timesheet_private.amend_contract(uuid,uuid,uuid,date,text,bigint,text),linkoteq_timesheet_private.change_employee_state(uuid,uuid,text,text),public.accounting_amend_contract(uuid,uuid,uuid,date,text,bigint,text),public.accounting_employee_lifecycle(uuid,uuid,text,text) to service_role;
+-- A definer RPC bypasses table RLS: independently deny inactive viewers.
+create or replace function linkoteq_timesheet_private.read_reviews() returns jsonb language sql stable security definer set search_path='' as $$
+ select coalesce(jsonb_agg(jsonb_build_object('profileId',r.profile_id,'month',to_char(r.period_start,'YYYY-MM'),'action',r.action,'comment',r.comment,'reviewer',p.full_name,'date',r.created_at,'snapshot',r.source_snapshot) order by r.created_at,r.id),'[]'::jsonb)
+ from public.timesheet_manager_review_events r join public.profiles p on p.id=r.actor_id
+ where auth.uid() is not null and not linkoteq_timesheet_private.is_inactive(auth.uid()) and (r.profile_id=auth.uid() or linkoteq_timesheet_private.can_review(r.profile_id))
+$$;
+revoke all on function linkoteq_timesheet_private.read_reviews() from public,anon,authenticated,service_role;
+grant execute on function linkoteq_timesheet_private.read_reviews() to authenticated;
+create function linkoteq_timesheet_private.prevent_inactive_setup() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if linkoteq_timesheet_private.is_inactive(new.profile_id) then raise exception 'employee_inactive';end if;return new;
+end $$;
+revoke all on function linkoteq_timesheet_private.prevent_inactive_setup() from public,anon,authenticated,service_role;
+create trigger prevent_inactive_worker before insert on public.payroll_workers for each row execute function linkoteq_timesheet_private.prevent_inactive_setup();
+create trigger prevent_inactive_payroll_settings before insert or update on public.employee_payroll_settings for each row execute function linkoteq_timesheet_private.prevent_inactive_setup();
+create trigger prevent_inactive_access_request before insert on public.employee_access_requests for each row execute function linkoteq_timesheet_private.prevent_inactive_grant();
 commit;

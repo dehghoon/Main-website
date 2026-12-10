@@ -9,7 +9,7 @@ test('employee contract edits preserve history, stop preserves records, reject c
  create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.actor',true),'')::uuid$$;
  grant usage on schema auth,linkoteq_timesheet_private to authenticated;grant execute on function auth.uid() to authenticated;
- create table public.profiles(id uuid primary key,role text);
+ create table public.profiles(id uuid primary key,role text,full_name text default 'Synthetic');
  create table public.accounting_role_grants(user_id uuid,role text);
  create table public.payroll_workers(id uuid primary key,profile_id uuid,active boolean,employment_kind text);
  create table public.payroll_compensation_versions(id uuid primary key default gen_random_uuid(),worker_id uuid,effective_from date,effective_to date,basis text,annual_salary_cents bigint,hourly_rate_cents bigint,contract_fee_cents bigint,standard_weekly_minutes integer);
@@ -18,7 +18,8 @@ test('employee contract edits preserve history, stop preserves records, reject c
  create table linkoteq_payroll_private.ytd_events(worker_id uuid,event jsonb);
  create table public.time_entries(id uuid primary key,user_id uuid);
  create table public.payroll_time_approvals(id uuid primary key,profile_id uuid,period_start date);
- create table public.timesheet_manager_review_events(profile_id uuid);
+ create table public.timesheet_manager_review_events(profile_id uuid,period_start date default '2026-01-01',action text default 'comment',comment text default 'Synthetic',actor_id uuid,created_at timestamptz default now(),source_snapshot jsonb default '[]',id uuid default gen_random_uuid());
+ create function linkoteq_timesheet_private.can_review(uuid) returns boolean language sql stable as $select false$;
  create table linkoteq_timesheet_private.legacy_approval_archive(approval_id uuid);
  create table public.employee_payroll_settings(profile_id uuid,manager_id uuid);
  create table public.platform_employee_permissions(user_id uuid);
@@ -31,14 +32,14 @@ test('employee contract edits preserve history, stop preserves records, reject c
  create table public.accounting_attachments(document_id uuid);
  alter table public.time_entries enable row level security;grant select on public.time_entries to authenticated;create policy allow_time on public.time_entries for select to authenticated using(true);
  insert into auth.users values ('${id(1)}','dehghani.pmp@gmail.com',now()),('${id(2)}','test@example.test',now()),('${id(3)}','employee@example.test',now()),('${id(4)}','other@example.test',now());
- insert into public.profiles values ('${id(1)}','manager'),('${id(2)}','member'),('${id(3)}','manager'),('${id(4)}','member');
+ insert into public.profiles(id,role) values ('${id(1)}','manager'),('${id(2)}','member'),('${id(3)}','manager'),('${id(4)}','member');
  insert into public.accounting_role_grants values ('${id(1)}','owner');
  insert into public.payroll_workers values ('${id(5)}','${id(2)}',true,'full_time'),('${id(6)}','${id(3)}',true,'full_time'),('${id(7)}','${id(4)}',true,'full_time');
  insert into public.payroll_compensation_versions(id,worker_id,effective_from,basis,annual_salary_cents) values ('${id(8)}','${id(5)}','2026-01-01','annual_salary',5000000);
  insert into public.time_entries values ('${id(9)}','${id(2)}'),('${id(10)}','${id(3)}'),('${id(11)}','${id(4)}');
  insert into public.platform_employee_permissions values ('${id(2)}'),('${id(3)}');insert into public.command_center_employee_grants values ('${id(3)}');insert into public.structural_labeling_permissions values ('${id(3)}');
  insert into public.employee_access_requests(user_id,status) values ('${id(2)}','pending'),('${id(3)}','approved');
- insert into public.payroll_time_approvals values ('${id(12)}','${id(2)}','2026-01-01');insert into public.timesheet_manager_review_events values ('${id(2)}');
+ insert into public.payroll_time_approvals values ('${id(12)}','${id(2)}','2026-01-01');insert into public.timesheet_manager_review_events(profile_id,actor_id) values ('${id(2)}','${id(1)}'),('${id(3)}','${id(1)}');
  insert into linkoteq_timesheet_private.legacy_approval_archive values ('${id(12)}');
  insert into linkoteq_payroll_private.ytd_events values ('${id(7)}','{"kind":"PAY","periodKey":"2026-01"}');
  `);
@@ -65,7 +66,11 @@ test('employee contract edits preserve history, stop preserves records, reject c
  assert.equal(await count('select count(*)::int n from public.structural_labeling_permissions'),0);
  await assert.rejects(db.query('insert into public.platform_employee_permissions values ($1)',[id(3)]),/employee_inactive/);
  await assert.rejects(db.query("update public.profiles set role='manager' where id=$1",[id(3)]),/employee_inactive/);
- await db.exec('set role authenticated');await db.query("select set_config('test.actor',$1,false)",[id(3)]);assert.equal(await count('select count(*)::int n from public.time_entries'),0);
+ await assert.rejects(db.query("insert into public.employee_access_requests(user_id,status) values ($1,'pending')",[id(3)]),/employee_inactive/);
+ await assert.rejects(db.query("insert into public.employee_payroll_settings values ($1,$2)",[id(2),id(1)]),/employee_inactive/);
+ await assert.rejects(db.query("insert into public.payroll_workers values ($1,$2,true,'full_time')",[id(15),id(2)]),/employee_inactive/);
+ assert.equal(await count('select count(*)::int n from public.timesheet_manager_review_events'),1);
+ await db.exec('set role authenticated');await db.query("select set_config('test.actor',$1,false)",[id(3)]);assert.equal(await count('select count(*)::int n from public.time_entries'),0);assert.deepEqual(await q('select linkoteq_timesheet_private.read_reviews() r'),[]);
  }finally{await db.close()}
 });
 test('UI includes contract amendment and account stop/reject, and Command Center uses existing scoped review RPC',()=>{
