@@ -15,6 +15,7 @@ function loadPayrollModule(name){
  return exports;
 }
 const engine=loadPayrollModule('contributions');
+const statement={};new Function('require','exports',compile('lib/command-center/accounting/pay-statement.ts'))(n=>n==='node:fs'?fs:n==='node:path'?{join:(...p)=>p.join('/')}:n==='pdf-lib'?pdf:(()=>{throw Error('unexpected dependency '+n)})(),statement);
 const id='11111111-1111-4111-8111-111111111111';
 const workerId='22222222-2222-4222-8222-222222222222';
 const payload={profileId:id,month:'2026-11',payDate:'2026-11-30',kind:'full_time',annualSalaryCents:7200000,reviewed:true,reference:'Synthetic fixture',incomeTaxCents:90000,cppCents:30000,cpp2Cents:0,eiCents:10000,employerCppCents:30000,employerCpp2Cents:0,employerEiCents:14000};
@@ -26,7 +27,7 @@ function harness({authorized=true,configured=true,approved=true,stale=false,hour
  const db={rpc:async(name,args)=>{if(name==='accounting_read_payroll_ytd'){reads.push({name,args});return {data:history,error:historyError?{message:'unavailable'}:null}}writes.push({name,args});return {data:name==='accounting_prepare_regular_pay'?{journalId:id,eventId:args.p_event.id,paid:false,replayed:false}:id,error:null}},from:table=>{calls.push(table);const chain={select:()=>chain,eq:()=>chain,gte:()=>chain,lt:()=>chain,order:()=>chain,maybeSingle:async()=>({data:table==='payroll_workers'?(configured?worker:null):table==='payroll_time_approvals'?(approved?approval:null):{full_name:'Test Employee'},error:null}),limit:async()=>({data:entries,count:entries.length,error:null})};return chain;}};
  // Run the PDF route in the host realm: pdf-lib validates native arrays and buffers.
  const exports={};
- const resolve=n=>n==='next/server'?{NextResponse:Response}:n==='pdf-lib'?pdf:n==='node:crypto'?crypto:n.endsWith('/accounting/server')?{accountingHeaders:{'Cache-Control':'private, no-store'},requireAccountingOwner:async()=>{if(!authorized)throw Error('forbidden');return {db,user:{id}}}}:n.endsWith('/ledger')?ledger.exports:n.endsWith('/payroll-engine/contributions')?engine:n.endsWith('/payroll-engine/regular-tax')?loadPayrollModule('regular-tax'):n.endsWith('/payroll-engine/ytd-storage')?loadPayrollModule('ytd-storage'):n.endsWith('/payroll-engine/operation')?loadPayrollModule('operation'):{commandCenterError:e=>{if(e.message!=='forbidden')throw e;return {status:403,error:'forbidden'}}};
+ const resolve=n=>n==='next/server'?{NextResponse:Response}:n==='pdf-lib'?pdf:n==='node:crypto'?crypto:n.endsWith('/accounting/server')?{accountingHeaders:{'Cache-Control':'private, no-store'},requireAccountingOwner:async()=>{if(!authorized)throw Error('forbidden');return {db,user:{id}}}}:n.endsWith('/accounting/pay-statement')?statement:n.endsWith('/ledger')?ledger.exports:n.endsWith('/payroll-engine/contributions')?engine:n.endsWith('/payroll-engine/regular-tax')?loadPayrollModule('regular-tax'):n.endsWith('/payroll-engine/ytd-storage')?loadPayrollModule('ytd-storage'):n.endsWith('/payroll-engine/operation')?loadPayrollModule('operation'):{commandCenterError:e=>{if(e.message!=='forbidden')throw e;return {status:403,error:'forbidden'}}};
  new Function('require','exports',compile('app/api/admin/access-manager/accounting/payroll-draft/route.ts'))(resolve,exports);
  return {calls,writes,reads,post:b=>exports.POST(new Request('https://example.test',{method:'POST',body:JSON.stringify(b)}))};
 }
@@ -137,3 +138,5 @@ test('tax source selection and first-pay preview remove reference typing without
  const h=harness();const r=await h.post({...shadowBody,shadow:{...shadowBody.shadow,historyMode:"manual",historyReference:"Owner-attested first pay with this employer in 2026; preview only",taxProfile:reviewedTax}});
  assert.equal(r.status,200);const b=await r.json();assert.equal(b.historySource,"manual_preview");assert.equal(b.operational,null);assert.equal(b.canFinalize,false);assert.ok(b.incomeTaxCents>0);assert.equal(h.writes.length,0);
 });
+
+test('professional pay statement embeds the existing official site logo and stays one page',async()=>{const h=harness();const r=await h.post(payload);const doc=await pdf.PDFDocument.load(await r.arrayBuffer());assert.equal(doc.getPageCount(),1);assert.equal(doc.getTitle(),'Linkoteq | Pay statement draft');assert.ok(doc.getPage(0).node.Resources().lookup(pdf.PDFName.of('XObject')).keys().length>0);assert.equal(h.writes.length,0);});

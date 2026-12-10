@@ -1,6 +1,6 @@
 import { NextRequest,NextResponse } from "next/server";
 import {createHash} from "node:crypto";
-import { PDFDocument,StandardFonts,rgb } from "pdf-lib";
+import {renderPayrollStatement} from "@/lib/command-center/accounting/pay-statement";
 import { requireAccountingOwner,accountingHeaders as headers } from "@/lib/command-center/accounting/server";
 import { commandCenterError } from "@/lib/command-center/server";
 import { buildEmployeePayrollDraft,monthlySalaryGross } from "@/lib/command-center/accounting/ledger";
@@ -109,17 +109,7 @@ export async function POST(request:NextRequest){
    if(saved.conflict)return json({error:("error" in saved?saved.error:undefined)??"payroll_draft_exists_with_different_values"},409);
    return json({id:saved.id,status:"draft",posted:false},201);
   }
-  const pdf=await PDFDocument.create();const page=pdf.addPage([612,792]);const font=await pdf.embedFont(StandardFonts.Helvetica);const bold=await pdf.embedFont(StandardFonts.HelveticaBold);
-  const safe=(s:string)=>s.replace(/[^\x20-\x7e]/g,"?").slice(0,85);
-  let y=742;const text=(s:string,size=11,heavy=false)=>{page.drawText(safe(s),{x:48,y,size,font:heavy?bold:font,color:rgb(.09,.23,.19)});y-=size+10;};
-  const cad=(c:number)=>"CAD "+(c/100).toFixed(2);
-  text("LINKOTEQ",24,true);text("MONTHLY PAY STATEMENT - DRAFT / NOT ISSUED",15,true);y-=8;
-  text("Employee: "+person.data.full_name);text("Period: "+b.month+"    Proposed pay date: "+b.payDate);text("Employment: "+(b.kind==="full_time"?"Full-time employee":"Part-time employee"));
-  text("Approved Timesheet hours: "+(minutes/60).toFixed(2));text((agreement.basis==="annual_salary"?"Agreed annual salary: ":"Agreed hourly rate: ")+cad(rate));y-=8;
-  text("Gross salary: "+cad(result.grossCents),14,true);text("Income tax (combined): "+cad(b.incomeTaxCents));text("CPP: "+cad(b.cppCents));text("CPP2: "+cad(b.cpp2Cents));text("EI: "+cad(b.eiCents));text("Net draft pay: "+cad(result.netCents),14,true);
-  y-=8;text("Employer contributions (separate): "+cad(result.employerContributionCents));text("Deduction reference: "+b.reference);
-  y-=8;text(automatic?(pdocReview?"Owner-attested PDOC comparison matched.":"Linkoteq engine; owner reviewed."):"Owner-entered CRA PDOC amounts; not independently verified.",10);text("Base earnings draft only. No overtime, leave or vacation adjustments.",10);text("Not an issued statutory pay statement or a payment instruction.",10);text("No journal posted, no Wave transfer, no payment.",10);
-  const bytes=await pdf.save();
+  const bytes=await renderPayrollStatement({employeeName,period:b.month,payDate:b.payDate,employment:b.kind==="full_time"?"Full-time employee":"Part-time employee",basis:agreement.basis==="annual_salary"?"Annual salary":"Hourly rate",rateCents:rate,approvedMinutes:minutes,grossCents:result.grossCents,incomeTaxCents:b.incomeTaxCents,cppCents:b.cppCents,cpp2Cents:b.cpp2Cents,eiCents:b.eiCents,employerCppCents:b.employerCppCents,employerCpp2Cents:b.employerCpp2Cents,employerEiCents:b.employerEiCents,netCents:result.netCents,reference:b.reference,review:automatic?(pdocReview?"Owner-attested PDOC comparison matched":"Linkoteq engine; owner reviewed"):"Owner-entered CRA PDOC amounts; not independently verified"});
   let journalHeaders:Record<string,string>={};
   if(action==="prepare_both"){
    const saved=await saveJournal();
