@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+test('manager review SQL: explicit default, assignment, exact snapshots, comments, rejection, immutable approval and scoped reads',async()=>{
+ const db=new PGlite();try{
+ await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;
+ create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.actor',true),'')::uuid$$;
+ grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;
+ create table public.profiles(id uuid primary key,full_name text,role text);
+ create table public.time_entries(id uuid primary key,user_id uuid references public.profiles(id),work_date date,start_time time,end_time time,duration_minutes integer,description text);
+ create table public.payroll_time_approvals(id uuid primary key default gen_random_uuid(),profile_id uuid,period_start date,source_snapshot jsonb,approved_entry_ids uuid[],approved_minutes bigint,approved_by uuid,unique(profile_id,period_start));
+ create table public.accounting_audit_events(actor_id uuid,action text,target_type text,target_id uuid);
+ insert into auth.users values ('${id(1)}','dehghani.pmp@gmail.com',now()),('${id(2)}','employee@example.test',now()),('${id(3)}','manager@example.test',now()),('${id(4)}','outsider@example.test',now());
+ insert into public.profiles values ('${id(1)}','Owner','manager'),('${id(2)}','Worker','member'),('${id(3)}','Other manager','manager'),('${id(4)}','Unrelated','member');
+ insert into public.time_entries values ('${id(5)}','${id(2)}','2025-01-03','09:00','10:00',60,'Actual work');
+ `);
+ await db.exec(fs.readFileSync('docs/sql/employee_timesheet_manager_workflow_staged.sql','utf8'));
+ const snap=[{id:id(5),work_date:'2025-01-03',duration_minutes:60,start_time:'09:00:00',end_time:'10:00:00',description:'Actual work'}];
+ const actor=async n=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('test.actor',$1,false)",[id(n)])};
+ const review=(action,comment='Reviewed',snapshot=snap)=>db.query('select public.timesheet_review_month($1,$2::date,$3,$4,$5::jsonb) as r',[id(2),'2025-01-01',action,comment,JSON.stringify(snapshot)]);
+ await actor(2);await assert.rejects(review('approve'),/reviewer_not_assigned/);await assert.rejects(db.query('select * from public.employee_payroll_settings'),/permission denied/);
+ await actor(3);await assert.rejects(review('approve'),/reviewer_not_assigned/);
+ await actor(1);await assert.rejects(review('approve','Reviewed',[{...snap[0],description:'changed'}]),/timesheet_changed/);
+ await review('comment');await review('reject','Correct work details');await assert.rejects(review('reject',''),/invalid_review/);
+ await db.exec('reset role');assert.equal((await db.query('select count(*)::int n from public.payroll_time_approvals')).rows[0].n,0);
+ await db.query("insert into public.employee_payroll_settings(profile_id,manager_id,pay_schedule,updated_by) values($1,$2,'monthly_first',$3)",[id(2),id(3),id(1)]);
+ await actor(1);await assert.rejects(review('approve'),/reviewer_not_assigned/);
+ await actor(3);await review('approve');await assert.rejects(review('reject'),/approved_period_locked/);await review('comment','Approved note');
+ await actor(2);const own=(await db.query('select public.timesheet_my_reviews() as r')).rows[0].r;assert.equal(own.length,4);assert.ok(own.some(x=>x.action==='approve'));
+ await actor(4);assert.deepEqual((await db.query('select public.timesheet_my_reviews() as r')).rows[0].r,[]);
+ await db.exec('reset role');assert.equal((await db.query('select approved_minutes::int n from public.payroll_time_approvals')).rows[0].n,60);
+ await assert.rejects(db.query("update public.time_entries set description='changed'"),/approved_timesheet_locked/);
+ await assert.rejects(db.query("delete from public.time_entries"),/approved_timesheet_locked/);
+ await assert.rejects(db.query("insert into public.time_entries values ($1,$2,'2025-01-04','09:00','10:00',60,'late')",[id(6),id(2)]),/approved_timesheet_locked/);
+ assert.equal((await db.query("select count(*)::int n from public.timesheet_manager_review_events where action='approve'")).rows[0].n,1);
+ }finally{await db.close()}
+});
