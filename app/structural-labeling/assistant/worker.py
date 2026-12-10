@@ -160,11 +160,14 @@ def cloud_vision_proposals(client: httpx.Client, page) -> list[Proposal]:
                 result = payload["data"]
             else:
                 result = {}
-            objects = result if isinstance(result, list) else result.get("objects", []) if isinstance(result, dict) else []
+            objects = result if isinstance(result, list) else result.get("objects") if isinstance(result, dict) else None
             LOG.info(
                 "Cloudflare detection tile=%d label=%s result_type=%s objects=%d",
                 tile_index, label, type(result).__name__, len(objects) if isinstance(objects, list) else -1,
             )
+            if not isinstance(objects, list):
+                keys = sorted(result)[:16] if isinstance(result, dict) else []
+                raise ValueError(f"Unexpected Cloudflare detection response: fields={keys}")
             accepted = 0
             for item in objects[:150]:
                 if not isinstance(item, dict):
@@ -212,12 +215,20 @@ def process_job(client: httpx.Client, job: dict) -> None:
         if page_index < 0 or page_index > 199:
             raise ValueError("page_index_out_of_supported_range")
         with tempfile.TemporaryDirectory(prefix="linkoteq-label-") as temp:
-            source = Path(temp) / "source.pdf"
+            filename = Path(job["storage_path"]).name
+            source = Path(temp) / (filename if filename.lower().endswith(".pdf") else "source.pdf")
             download_source(client, job["storage_path"], job["source_sha256"], source)
             result = next(analyze(source, pages=[page_index + 1]), None)
             if result is None or result.sha256 != job["source_sha256"]:
                 raise ValueError("assistant_page_analysis_failed")
-            visual = cloud_vision_proposals(client, result)
+            LOG.info("Local analysis callouts=%d proposals=%d", len(result.callouts), len(result.proposals))
+            try:
+                visual = cloud_vision_proposals(client, result)
+            except (ValueError, httpx.HTTPError, RuntimeError) as error:
+                if not result.proposals:
+                    raise
+                LOG.warning("Cloud vision unavailable (%s); retaining local proposals", type(error).__name__)
+                visual = []
             if visual:
                 result.proposals = suppress_duplicates([*result.proposals, *visual])
             annotations = convert_proposals(result, transform)

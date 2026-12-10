@@ -1,5 +1,6 @@
 """Read scanned plan text with the installed Windows OCR engine."""
 
+import csv
 import json
 from math import ceil, cos, sin, radians
 import os
@@ -47,11 +48,33 @@ def join_words(words):
     return parts
 
 
+def tesseract_views(temp, views):
+    recognized = []
+    for name in views:
+        result = subprocess.run(
+            ["tesseract", str(Path(temp, name)), "stdout", "-l", "eng", "--psm", "11", "tsv"],
+            capture_output=True, text=True, timeout=120, check=False,
+        )
+        if result.returncode:
+            raise OSError("Tesseract could not read the drawing.")
+        lines = {}
+        for row in csv.DictReader(result.stdout.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE):
+            if row["level"] != "5" or not row["text"].strip() or float(row["conf"]) < 40:
+                continue
+            key = (row["block_num"], row["par_num"], row["line_num"])
+            lines.setdefault(key, []).append(dict(text=row["text"], x=int(row["left"]),
+                y=int(row["top"]), w=int(row["width"]), h=int(row["height"])))
+        # Tesseract boxes already use the rendered view's coordinates.
+        recognized.append(dict(name=name, angle=0, width=0, height=0,
+                               lines=[{"words": words} for words in lines.values()]))
+    return recognized
+
+
 def read_scan_text(gray, angles, offset=(0, 0), *, individual_words=False):
     interpreter = shutil.which("powershell.exe")
-    if not interpreter:
-        raise OSError("Windows OCR is unavailable.")
-    command = Path(__file__).with_name("windows_ocr.ps1").read_text(encoding="utf-8")
+    if not interpreter and not shutil.which("tesseract"):
+        raise OSError("No local OCR engine is installed.")
+    script = Path(__file__).with_name("windows_ocr.ps1")
     views = {}
     with TemporaryDirectory(prefix="linkoteq-ocr-") as temp:
         for n, angle in enumerate(angles):
@@ -62,13 +85,17 @@ def read_scan_text(gray, angles, offset=(0, 0), *, individual_words=False):
                 raise ValueError("Could not prepare the drawing for local OCR.")
             Path(temp, name).write_bytes(encoded.tobytes())
             views[name] = (inverse, scale, angle)
-        result = subprocess.run([interpreter, "-NoProfile", "-NonInteractive", "-Command", command],
-                                env={**os.environ, "LINKOTEQ_OCR_INPUT_DIRECTORY": temp},
-                                capture_output=True, encoding="utf-8", errors="replace", timeout=120,
-                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        if result.returncode:
-            raise OSError("Windows OCR could not read the page. Check that English OCR is installed.")
-        recognized = json.loads(result.stdout)
+        if interpreter and script.exists():
+            command = script.read_text(encoding="utf-8")
+            result = subprocess.run([interpreter, "-NoProfile", "-NonInteractive", "-Command", command],
+                                    env={**os.environ, "LINKOTEQ_OCR_INPUT_DIRECTORY": temp},
+                                    capture_output=True, encoding="utf-8", errors="replace", timeout=120,
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if result.returncode:
+                raise OSError("Windows OCR could not read the page. Check that English OCR is installed.")
+            recognized = json.loads(result.stdout)
+        else:
+            recognized = tesseract_views(temp, views)
     spans = []
     for view in recognized:
         inverse, scale, angle = views[view["name"]]

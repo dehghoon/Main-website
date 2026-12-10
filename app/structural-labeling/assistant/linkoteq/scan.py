@@ -176,7 +176,7 @@ def scan_callouts(groups):
     for text, box in groups:
         text = text.upper().replace("×", "X")
         if (len(text) > 68 or re.match(r"^\s*(?:\d+\s*[.)]|NOTE\b)", text) or
-                re.search(r"\b(?:INDICATES|CONNECTIONS?|REFER|DESIGN|TYPICAL DETAILS|SCHEDULE)\b", text)):
+                re.search(r"\b(?:INDICATES|CONNECTIONS?|REFER|DESIGN|TYPICAL DETAILS|SCHEDULE|EXCAVATIONS?|SHOULD|SHALL)\b", text)):
             continue
         if SUPPORT_WORD.search(text):
             yield "column", text, box
@@ -222,6 +222,42 @@ def repeat_supports(hits, anchors, residential):
                            member="Post or column")
         elif residential and repeated and abs(max(box.width, box.height)-mode) <= 2.5:
             yield Proposal("column", box, .72, "Repeated square post symbol on the framing plan", member="Post")
+
+
+def paired_foundation_columns(gray, area, sample_width=1000):
+    """Find repeated pairs of compact end symbols connected by horizontal plan strokes."""
+    height, width = gray.shape
+    sample_height = max(1, round(height * sample_width / width))
+    ink = (cv2.resize(gray, (sample_width, sample_height), interpolation=cv2.INTER_AREA) < 180).astype("uint8")
+    joined = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((1, 3), np.uint8))
+    marks = cv2.morphologyEx(joined, cv2.MORPH_OPEN, np.ones((3, 5), np.uint8))
+    stats = cv2.connectedComponentsWithStats(marks)[2][1:]
+    rows = {}
+    sx, sy = width / sample_width, height / sample_height
+    for x, y, w, h, _ in stats.tolist():
+        if 5 <= w <= 12 and 3 <= h <= 7 and w >= 1.25*h:
+            box = Box(x*sx, y*sy, w*sx, h*sy)
+            if in_area(box, area):
+                rows.setdefault(y+h//2, []).append((x+w//2, w, box))
+
+    pairs = []
+    for y, hits in rows.items():
+        neighbors = [item for row in range(y-2, y+3) for item in rows.get(row, [])]
+        for left, w, left_box in hits:
+            for right, other_width, right_box in neighbors:
+                if right-left < .15*sample_width or abs(w-other_width) > 4:
+                    continue
+                strip = ink[max(0, y-7):y+8, left:right]
+                if strip.mean(axis=1).max() > .44:
+                    pairs.append((left, right, y, left_box, right_box))
+
+    boxes = set()
+    for left, right, y, a, b in pairs:
+        levels = sorted({row for x, u, row, _, _ in pairs if abs(left-x) <= 3 and abs(right-u) <= 3})
+        if sum(second-first > 10 for first, second in zip(levels, levels[1:])) >= 2:
+            boxes.update((a, b))
+    return [Proposal("column", box, .81, "Compact paired support symbol on recurring foundation spans",
+                     member="Column") for box in sorted(boxes, key=lambda b: (b.y, b.x))]
 
 
 def steel_span(line, anchor, rails, page_width):
@@ -698,10 +734,26 @@ def detect_scan(result, *, allow_ocr=True, registered=None):
                 for item in modules]
     column_tags = [box for label, _, box in callouts if label == "column"]
     columns = scan_supports(deskewed, inverse, angle, area, text, residential)
-    proposals = list(repeat_supports(columns, column_tags, residential))
-    if "FOUNDATION" in result.source.stem.upper() or "FOUNDATION PLAN" in context:
+    foundation = "FOUNDATION" in result.source.stem.upper() or "FOUNDATION PLAN" in context
+    paired = paired_foundation_columns(gray, area) if foundation else []
+    if foundation and not paired:
+        paired = paired_foundation_columns(gray, area, sample_width=900)
+    if paired:
+        # OCR in adjacent notes can resemble a short column tag. Use the
+        # corroborated span field for additional compact-symbol matches.
+        bounds = [item.box for item in paired]
+        margin = max(box.width for box in bounds)
+        field = Box.corners_box(min(b.x for b in bounds)-margin, min(b.y for b in bounds)-margin,
+                                max(b.x+b.width for b in bounds)+margin, max(b.y+b.height for b in bounds)+margin)
+        columns = [box for box in columns if in_area(box, field)]
+        column_tags = [box for box in column_tags if in_area(box, field, margin)]
+    proposals = list(repeat_supports(columns, column_tags, residential and not paired))
+    proposals.extend(paired)
+    if foundation:
         fills = list(axis_bands(deskewed, max(110, width//29), (210,), 3, (6, 35)))
-        proposals.extend(foundation_strips(deskewed, fills, inverse, angle, area))
+        for item in foundation_strips(deskewed, fills, inverse, angle, area):
+            if item.label != "column" or not paired or any(tag.distance(item.box.center) < 22 for tag in column_tags):
+                proposals.append(item)
     bands = list(axis_bands(deskewed, 32, (168, 224), 5, (1, 27)))
     lines = np.vstack((raw, band_segments(bands, inverse, deskewed)))
     tagged = [(value, box) for label, value, box in callouts if label == "beam" and STEEL.search(value)]

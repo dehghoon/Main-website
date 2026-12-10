@@ -41,6 +41,9 @@ jobs:
           cache: pip
           cache-dependency-path: app/structural-labeling/assistant/requirements.txt
 
+      - name: Install English OCR if missing
+        run: tesseract --list-langs 2>/dev/null | grep -qx eng || (sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng)
+
       - name: Install assistant dependencies
         run: python -m pip install -r app/structural-labeling/assistant/requirements.txt
 
