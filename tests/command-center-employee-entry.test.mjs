@@ -40,5 +40,5 @@ function renderEntry(owner){let index=0;const initial=['en','Operations','allowe
 }
 test('employee page mounts the scoped workspace while owner retains every management section',()=>{
  const employee=renderEntry(false);assert(employee.includes('data-employee="true"'));assert(!employee.includes('Owner Approval Inbox'));assert(!employee.includes('Customer Discovery'));assert(!employee.includes('EmployeeScopedAccess'));
- const owner=renderEntry(true);for(const section of ['Operations','Owner Approval Inbox','Structural Core','Customer Discovery','Employees','Timesheet','Weblog','Beta Access','Starter &amp; Pro &amp; Company','Pro Rewards'])assert(owner.includes(section),section);
+ const owner=renderEntry(true);for(const section of ['Operations','Owner Approval Inbox','Structural Core','Customer Discovery','Accounting','Timesheet','Weblog','Beta Access','Starter &amp; Pro &amp; Company','Pro Rewards'])assert(owner.includes(section),section);assert(!owner.includes('>Employees</button>'));
 });
