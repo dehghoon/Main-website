@@ -59,5 +59,16 @@
       "reddit"
     ],
     "integration_requirement": "Extract or reuse provider modules behind an independent tutorial dispatch ledger; never create fake news assets or invoke news_confirm_publication for tutorials. Enable additional networks only after verified adapter support. No automatic retry after ambiguous provider write."
+  },
+  "tutorial_library": {
+    "navigation": "Resources & eLearning",
+    "label": "Linkoteq Tutorials",
+    "visibility": "all approved completed tutorials with verified public video URLs only",
+    "workbook_backlink_owner": "GPT8 initiates and verifies placement on corresponding workbook page; GPT4 implements authorized integration",
+    "queue_owner": "GPT4",
+    "queue_trigger": "every new catalog workbook, automatically on deployment and reconciliation before weekly selection",
+    "queue_key": "canonical workbook ID",
+    "backfill": "existing catalog, excluding completed tutorials; idempotent",
+    "bidirectional_links": true
   }
 }
