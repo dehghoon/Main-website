@@ -47,6 +47,7 @@ export default async function ToolPreviewPage({ params }: Props) {
           <span className={styles.badge}>{tool.trialDays ? `${tool.trialDays}-day Trial` : "Beta"}</span>
           <h1>{tool.name}</h1>
           <p>{tool.description}</p>
+          <p>See how this tool fits into our <a href="/knowledge/ai-structural-engineering">connected structural modeling and engineering calculation roadmap</a>.</p>
           <ToolPreviewAnalytics key={tool.key} toolKey={tool.key} trialDays={tool.trialDays} url={tool.url} />
         </header>
         <figure className={styles.model}>
