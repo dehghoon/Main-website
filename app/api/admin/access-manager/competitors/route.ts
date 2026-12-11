@@ -1,4 +1,5 @@
 import {keywordOpportunities} from '@/lib/seo/keyword-opportunities';
+import {geoVisibility,geoOpportunitySnapshots,type GeoObservation,type GeoAssessment} from '@/lib/seo/geo';
 import {seoContext,seoError,privateHeaders,readLighthouseArtifacts,competitorAuditStatus,runCompetitorAudit} from '@/lib/seo/server';
 import targets from '@/scripts/seo/competitors.json';
 export const maxDuration=120;
@@ -29,16 +30,19 @@ function validateCompetitorAudit(input:unknown){
 }
 export async function GET(request:Request){try{
  const {db}=await seoContext(request,true);
- const [own,technical,workflow,market,visits]=await Promise.all([
+ const [own,technical,workflow,market,visits,geo,geoReviews]=await Promise.all([
   db.from('seo_weekly_reports').select('period_start,period_end,generated_at,status,sources,recommendations').order('period_start',{ascending:false}).limit(4),
   readLighthouseArtifacts('linkoteq-competitor-lighthouse',validateCompetitorAudit,2).then(a=>({audits:a,error:null})).catch(()=>({audits:[],error:'competitor_audit_unavailable'})),
   competitorAuditStatus().catch(()=>null),
   db.from('competitor_market_reports').select('payload').order('generated_at',{ascending:false}).limit(2),
-  db.from('competitor_latest_visits').select('report_month,url,country,visits,source,status').order('report_month',{ascending:false}).order('url').order('country').limit(targets.length*3*2)
+  db.from('competitor_latest_visits').select('report_month,url,country,visits,source,status').order('report_month',{ascending:false}).order('url').order('country').limit(targets.length*3*2),
+  db.from('geo_visibility_observations').select('id,topic,query_text,engine,market,mention_found,citation_found,citation_url,evidence_url,observed_at,source').order('observed_at',{ascending:false}).limit(500),
+  db.from('geo_opportunity_assessments').select('id,topic,market,product_relevance,technical_readiness,commercial_value,independent_evidence,evidence_url,assessor_notes,assessed_at').order('assessed_at',{ascending:false}).limit(300)
  ]);
  // Limit private Google data to the existing verified owner route. Never send it to GitHub.
+ const geoRows=(geo.data||[]) as GeoObservation[],geoAssessments=(geoReviews.data||[]) as GeoAssessment[];
  const reports=(own.data||[]).map(r=>({period_start:r.period_start,period_end:r.period_end,generated_at:r.generated_at,status:r.status,ga4:r.sources?.ga4,searchConsole:r.sources?.searchConsole,recommendations:Array.isArray(r.recommendations)?r.recommendations.filter((x:any)=>['ga4','searchConsole'].includes(x.source)):[]}));
- return Response.json({keywordOpportunities:keywordOpportunities(reports,(market.data||[]).map(x=>x.payload)),targets,reports,workflow,monthlyVisits:visits.data||[],monthlyVisitsError:!!visits.error,marketReports:market.error?[]:(market.data||[]).map(x=>x.payload),marketError:market.error?'market_storage_unavailable':null,googleError:own.error?'seo_reports_unavailable':null,...technical},{headers:privateHeaders});
+ return Response.json({geoObservations:geoRows,geoVisibility:geo.error?[]:geoVisibility(geoRows),geoOpportunities:geo.error||geoReviews.error?[]:geoOpportunitySnapshots(geoRows,geoAssessments),geoError:!!(geo.error||geoReviews.error),keywordOpportunities:keywordOpportunities(reports,(market.data||[]).map(x=>x.payload)),targets,reports,workflow,monthlyVisits:visits.data||[],monthlyVisitsError:!!visits.error,marketReports:market.error?[]:(market.data||[]).map(x=>x.payload),marketError:market.error?'market_storage_unavailable':null,googleError:own.error?'seo_reports_unavailable':null,...technical},{headers:privateHeaders});
 }catch(e){return seoError(e);}}
 
 export async function POST(request:Request){try{
