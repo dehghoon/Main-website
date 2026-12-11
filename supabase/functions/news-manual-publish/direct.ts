@@ -72,6 +72,21 @@ export class DirectPublisher {
   }catch(e){return {configured:true,verified:false,missing:[],error:e instanceof DirectError?e.code:'publish_connection_failed'};}
  }
  async bytes(url:string,kind:Kind){return readMedia(await this.request(url,{redirect:'error',signal:AbortSignal.timeout(45000)}),kind);}
+ async videoRange(url:string,start:number,end:number,total?:number){
+  const r=await this.request(url,{headers:{Range:`bytes=${start}-${end}`},redirect:'error',signal:AbortSignal.timeout(45000)});
+  const m=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(r.headers.get('content-range')||'');
+  if(r.status!==206||!m||Number(m[1])!==start||Number(m[2])!==end||!Number.isSafeInteger(Number(m[3]))||Number(m[3])>80*1024*1024||Number(m[3])<=end||(total!==undefined&&Number(m[3])!==total)){await r.body?.cancel();fail('media_range_invalid');}
+  const reader=r.body?.getReader();if(!reader)throw new DirectError('media_unavailable');
+  const bytes=new Uint8Array(end-start+1);let offset=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>bytes.length)fail('media_range_invalid');bytes.set(value,offset);offset+=value.length;}}finally{await reader.cancel();}
+  if(offset!==bytes.length)fail('media_range_invalid');
+  return {bytes,total:Number(m![3])};
+ }
+ async videoSize(url:string){
+  const {bytes,total}=await this.videoRange(url,0,11);
+  if(String.fromCharCode(...bytes.slice(4,8))!=='ftyp')fail('media_real_mp4_required');
+  return total;
+ }
  async prepare(job:Job,urls:string[],persist:(s:State)=>Promise<void>):Promise<State>{
   const caption=[job.description.replace(/\\n/g,'\n'),job.hashtags].filter(Boolean).join('\n\n');
   if(job.platform==='facebook')return {phase:'waiting-media'};
@@ -86,8 +101,9 @@ export class DirectPublisher {
    }
    const state={phase:'waiting-media',container_id:container};await persist(state);return state;
   }
-  const owner='urn:li:organization:'+this.c.organizationId,bytes=await this.bytes(urls[0],job.kind);
+  const owner='urn:li:organization:'+this.c.organizationId;
   if(job.kind==='image'){
+   const bytes=await this.bytes(urls[0],'image');
    const {data}=await this.li('images?action=initializeUpload',{initializeUploadRequest:{owner}}),value=data?.value;
    if(!/^urn:li:image:[\w-]+$/.test(value?.image||''))fail('publish_invalid_provider_id');
    await persist({phase:'preparing',media_urn:value.image});
@@ -95,16 +111,18 @@ export class DirectPublisher {
    if(!upload.ok)fail('publish_upload_failed');
    const state={phase:'waiting-media',media_urn:value.image};await persist(state);return state;
   }
-  const {data}=await this.li('videos?action=initializeUpload',{initializeUploadRequest:{owner,fileSizeBytes:bytes.length,uploadCaptions:false,uploadThumbnail:false}}),value=data?.value;
+  const size=await this.videoSize(urls[0]);
+  const {data}=await this.li('videos?action=initializeUpload',{initializeUploadRequest:{owner,fileSizeBytes:size,uploadCaptions:false,uploadThumbnail:false}}),value=data?.value;
   if(!/^urn:li:video:[\w-]+$/.test(value?.video||'')||!Array.isArray(value?.uploadInstructions)||!value.uploadInstructions.length)fail('publish_invalid_upload_instructions');
   await persist({phase:'preparing',media_urn:value.video});
   const partIds:string[]=[];let offset=0;
   for(const part of value.uploadInstructions){
-   if(!Number.isInteger(part.firstByte)||!Number.isInteger(part.lastByte)||part.firstByte!==offset||part.lastByte<offset||part.lastByte>=bytes.length)fail('publish_invalid_upload_instructions');
-   const r=await this.request(linkedinUploadUrl(part.uploadUrl),{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:bytes.slice(offset,part.lastByte+1),redirect:'error',signal:AbortSignal.timeout(45000)});
+   if(!Number.isInteger(part.firstByte)||!Number.isInteger(part.lastByte)||part.firstByte!==offset||part.lastByte<offset||part.lastByte>=size||part.lastByte-offset+1>8*1024*1024)fail('publish_invalid_upload_instructions');
+   const {bytes}=await this.videoRange(urls[0],offset,part.lastByte,size);
+   const r=await this.request(linkedinUploadUrl(part.uploadUrl),{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:bytes,redirect:'error',signal:AbortSignal.timeout(45000)});
    const etag=r.headers.get('etag');if(!r.ok||!etag)throw new DirectError('publish_upload_failed');partIds.push(etag.replace(/^"|"$/g,''));offset=part.lastByte+1;
   }
-  if(offset!==bytes.length)fail('publish_invalid_upload_instructions');
+  if(offset!==size)fail('publish_invalid_upload_instructions');
   await this.li('videos?action=finalizeUpload',{finalizeUploadRequest:{video:value.video,uploadToken:value.uploadToken??'',uploadedPartIds:partIds}});
   const state={phase:'waiting-media',media_urn:value.video};await persist(state);return state;
  }
