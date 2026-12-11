@@ -80,6 +80,7 @@ export default async function ToolPreviewPage({ params }: Props) {
       {!tool.trialDays && <p className={styles.warning}>{BETA_WARNING}</p>}
       {tool.slug === "snow-load" && <section className={styles.example}><h2>Canadian roof snow load calculation</h2><p>Distinguish ground snow load from specified roof snow load. Review the NBCC 2020 example above for the role of rain, roof geometry and exposure factors. Project-specific inputs and engineering verification remain necessary.</p><a href="/learning/workbooks">Explore structural engineering workbooks</a></section>}
       {tool.slug === "w-section" && <section className={styles.example}><h2>Steel beam and W-section verification</h2><p>Review member inputs and utilization under the stated CSA S16 benchmark. Member verification is not a universal beam span sizing table; loading, restraint and applicable limit states must be considered separately.</p><a href="/tools/2d-analysis">Explore structural analysis and internal forces</a></section>}
+      <section className={styles.example}><h2>Questions about this engineering tool?</h2><p>Ask the Linkoteq information assistant about documented inputs, outputs, access and limitations. It does not certify engineering designs.</p><a href="https://chatgpt.com/b/linkoteq" target="_blank" rel="noopener noreferrer">Ask Linkoteq AI</a></section>
       <SeoSocialLinks path={toolPreviewPath(tool)} />
     </main>
   );
