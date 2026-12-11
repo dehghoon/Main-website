@@ -8,3 +8,7 @@ Run the repository SEO check on pull requests. Fix failing SEO checks before rel
 
 ## Weekly workbook tutorials
 GPT8 must read `contracts/marketing/workbook-tutorial-automation-v1.json` on main before preparing each weekly English tutorial. Use real catalog evidence, five distinct social captions and the canonical workbook URL. GPT4 maintains the owner-private Education workflow and implements approved contextual website updates and verified social backlinks. YouTube and Reddit remain connection-pending until independently verified; never fabricate success. Keep existing blog/news publishing and access rules unchanged.
+
+
+## Tutorial library and automatic intake
+GPT4 must automatically enqueue every new catalog workbook by stable ID, reconcile existing catalog entries without duplicates, and maintain a durable production queue. GPT8 owns completion and placement of each approved verified public tutorial video link on its corresponding workbook page through the authorized workflow; GPT4 implements site integration. Add Resources & eLearning → Linkoteq Tutorials, listing all approved completed tutorials and their workbook links. Verify live links in both directions; never expose drafts or private media.
