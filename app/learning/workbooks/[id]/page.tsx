@@ -18,8 +18,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const workbook = getWorkbook(id);
   if (!workbook) notFound();
-  const title = `${workbook.title} Workbook | Linkoteq`;
-  const description = `${workbook.title}. ${workbook.summary}`;
+  const title = `${workbook.title} Excel Workbook | Linkoteq`;
+  const description = `${workbook.title} Excel workbook. ${workbook.summary}`;
   const canonical = SITE_ORIGIN + workbookPath(id);
   return {
     title,
@@ -27,6 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     alternates: { canonical },
     robots: learningRobots(),
     openGraph: { title, description, url: canonical, type: 'website' },
+    twitter: { card: 'summary', title, description },
   };
 }
 
@@ -49,7 +50,7 @@ export default async function WorkbookPage({ params }: Props) {
       </nav>
       <header className={learningStyles.hero}>
         <p>{workbookCategories[workbook.category]}</p>
-        <h1>{workbook.title}</h1>
+        <h1>{workbook.title} Excel Workbook</h1>
         <p>{workbook.summary}</p>
         {workbook.keywords.length > 0 && <p>Topics · {workbook.keywords.join(', ')}</p>}
       </header>
@@ -69,6 +70,7 @@ export default async function WorkbookPage({ params }: Props) {
           <p>Workbook calculations have not been verified. Check the applicable code edition and assumptions.</p>}
         <WorkbookDownload id={id} available={Boolean(download && configured)} />
       </section>
+      <section className={styles.detail}><h2>Related engineering resources</h2><p><Link href="/learning/workbooks">Browse structural engineering Excel workbooks</Link> or explore our <Link href="/knowledge/ai-structural-engineering">engineering calculation automation roadmap</Link>.</p></section>
       {guides.length > 0 && <section className={styles.detail} aria-labelledby="related-guides">
         <h2 id="related-guides">Related worked guides</h2>
         <ul>{guides.map((guide) => <li key={guide.id}><Link href={guide.guideHref!}>{guide.title}</Link></li>)}</ul>
