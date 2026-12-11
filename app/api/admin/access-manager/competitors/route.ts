@@ -27,7 +27,7 @@ function validateCompetitorAudit(input:unknown){
  return {schema:1,engine:r.engine,generated_at:new Date(r.generated_at).toISOString(),pages,publicResearch};
 }
 export async function GET(request:Request){try{
- const {db}=await seoContext(request);
+ const {db}=await seoContext(request,true);
  const [own,technical,workflow,market,visits]=await Promise.all([
   db.from('seo_weekly_reports').select('period_start,period_end,generated_at,status,sources,recommendations').order('period_start',{ascending:false}).limit(4),
   readLighthouseArtifacts('linkoteq-competitor-lighthouse',validateCompetitorAudit,2).then(a=>({audits:a,error:null})).catch(()=>({audits:[],error:'competitor_audit_unavailable'})),
