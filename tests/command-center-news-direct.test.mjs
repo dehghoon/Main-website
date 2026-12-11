@@ -51,7 +51,11 @@ test('LinkedIn video uploads exact ordered byte ranges, saves ETags, finalizes a
  const calls=[],uploaded=[],states=[];
  const p=new DirectPublisher(config,async(url,opts={})=>{
   calls.push({url,body:typeof opts.body==='string'?JSON.parse(opts.body):opts.body});
-  if(url==='https://media.test/v.mp4')return new Response(mp4);
+  if(url==='https://media.test/v.mp4'){
+   const match=/^bytes=(\d+)-(\d+)$/.exec(opts.headers.Range);
+   assert(match);const start=Number(match[1]),end=Number(match[2]);
+   return new Response(mp4.slice(start,end+1),{status:206,headers:{'Content-Range':`bytes ${start}-${end}/${mp4.length}`}});
+  }
   if(url.includes('initializeUpload'))return Response.json({value:{video:'urn:li:video:ABC',uploadToken:'',uploadInstructions:[{firstByte:0,lastByte:7,uploadUrl:'https://www.linkedin.com/part/1'},{firstByte:8,lastByte:15,uploadUrl:'https://www.linkedin.com/part/2'}]}});
   if(url.includes('/part/')){uploaded.push([...opts.body]);return new Response(null,{headers:{etag:'"part-'+uploaded.length+'"'}});}
   if(url.includes('finalizeUpload'))return new Response(null,{status:200});
@@ -73,4 +77,11 @@ test('untrusted external permalinks and rejected API permissions never become co
  const bad=new DirectPublisher(config,async()=>Response.json({permalink:'https://evil.test/p/123'}));assert.equal(await bad.permalink(job('instagram','image'),'123456789'),null);
  const denied=new DirectPublisher(config,async()=>Response.json({error:{code:200,message:'sensitive provider text'}},{status:403}));
  await assert.rejects(denied.publish(job('facebook','image'),['x'],{}),e=>e.message==='publish_permission_denied');
+});
+
+test('video preflight rejects ignored ranges and invalid content ranges',async()=>{
+ const ignored=new DirectPublisher(config,async()=>new Response(mp4));
+ await assert.rejects(ignored.videoSize('https://media.test/v.mp4'),/media_range_invalid/);
+ const wrong=new DirectPublisher(config,async()=>new Response(mp4.slice(0,12),{status:206,headers:{'Content-Range':'bytes 1-12/16'}}));
+ await assert.rejects(wrong.videoSize('https://media.test/v.mp4'),/media_range_invalid/);
 });
