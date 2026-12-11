@@ -27,6 +27,7 @@ export default async function NewsPage() {
       <header className={styles.intro}>
         <h1>News &amp; Updates</h1>
         <p>Read the latest on AI in engineering, BIM and construction, and find the original sources and Linkoteq posts.</p>
+        <p><a href="/knowledge/ai-structural-engineering">Explore Linkoteq AI structural engineering workflows →</a></p>
       </header>
       {cards === null ? (
         <p className={styles.state}>News is temporarily unavailable. Please try again later.</p>
