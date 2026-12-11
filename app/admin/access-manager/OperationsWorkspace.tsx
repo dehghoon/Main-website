@@ -9,6 +9,7 @@ import { additionalDevelopmentTools } from "@/lib/command-center/development-too
 import BlogReports from "./BlogReports";
 import NewsReports from "./NewsReports";
 import SeoWorkspace from "./SeoWorkspace";
+import WorkbookTutorials from "./WorkbookTutorials";
 import CompetitorWorkspace from "./CompetitorWorkspace";
 import CrmWorkspace from "./CrmWorkspace";
 import MarketingOverview from "./MarketingOverview";
@@ -456,6 +457,7 @@ export default function OperationsWorkspace({ token, employee = false, previewSn
       {marketing === "competitors" && <CompetitorWorkspace token={token} preview={!!previewSnapshot}/>}
       {marketing === "crm" && <CrmWorkspace token={token} preview={!!previewSnapshot}/>}
       {marketing === "video" && <>
+        <WorkbookTutorials token={token} preview={!!previewSnapshot}/>
         <ol className={styles.flow}>{["انتخاب موضوع و تهیهٔ سناریو", "تحویل سناریو به Muse / Google Flow", "بازبینی پیش‌نمایش", "ثبت لینک خروجی یا آموزش"].map(item => <li key={item}>{item}</li>)}</ol>
         <p>وضعیت اتصال: اجرای خودکار Muse و Flow در این محیط تأیید نشده است. لینک‌های ثبت‌شدهٔ ویدیو در بخش اخبار قابل مشاهده‌اند.</p>
         <button type="button" onClick={() => setMarketing("news")}>نمایش لینک‌های ویدیو در اخبار</button>

@@ -30,6 +30,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const paths = new Set([
       '/learning',
       '/learning/workbooks',
+      '/learning/tutorials',
       ...workbooks.map(({ id }) => workbookPath(id)),
       ...learningResources.flatMap(({ guideHref }) => guideHref ? [guideHref] : []),
     ]);

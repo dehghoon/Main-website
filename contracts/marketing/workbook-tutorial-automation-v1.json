@@ -1,0 +1,74 @@
+{
+  "version": "1.0.0",
+  "workflow": "weekly-workbook-tutorials",
+  "schedule": "Thursday 09:00 America/Toronto",
+  "owner": "GPT8",
+  "implementation": "GPT4",
+  "duration_seconds": [
+    120,
+    180
+  ],
+  "language": "en",
+  "required": [
+    "catalog evidence",
+    "verified workbook limitations",
+    "timed storyboard",
+    "voiceover",
+    "Muse prompt",
+    "SEO title",
+    "thumbnail brief",
+    "five platform captions",
+    "canonical workbook link",
+    "UTM suggestions"
+  ],
+  "platforms": [
+    "linkedin",
+    "facebook",
+    "instagram",
+    "youtube",
+    "reddit"
+  ],
+  "connection_blockers": [
+    "youtube",
+    "reddit"
+  ],
+  "publication": "Owner approval required; no automatic publishing in this initial implementation; verify actual permalink before recording publication",
+  "seo": "GPT4 adds approved contextual tutorial and verified links to workbook page; GPT8 measures 7/28/90 days",
+  "storage": "private workbook_tutorial_drafts; one draft per scheduled week; never overwrite approved work",
+  "prohibited": [
+    "invented calculation results",
+    "private workbook disclosure",
+    "automatic paid video generation",
+    "unapproved publication",
+    "changes to Core or access rules"
+  ],
+  "shared_publisher": {
+    "existing_function": "news-manual-publish",
+    "existing_modules": [
+      "direct.ts",
+      "windsor.ts"
+    ],
+    "credential_scope": "same Supabase project and existing runtime environment; no duplicated credentials",
+    "existing_supported_networks": [
+      "linkedin",
+      "facebook",
+      "instagram"
+    ],
+    "pending_networks": [
+      "youtube",
+      "reddit"
+    ],
+    "integration_requirement": "Extract or reuse provider modules behind an independent tutorial dispatch ledger; never create fake news assets or invoke news_confirm_publication for tutorials. Enable additional networks only after verified adapter support. No automatic retry after ambiguous provider write."
+  },
+  "tutorial_library": {
+    "navigation": "Resources & eLearning",
+    "label": "Linkoteq Tutorials",
+    "visibility": "all approved completed tutorials with verified public video URLs only",
+    "workbook_backlink_owner": "GPT8 initiates and verifies placement on corresponding workbook page; GPT4 implements authorized integration",
+    "queue_owner": "GPT4",
+    "queue_trigger": "every new catalog workbook, automatically on deployment and reconciliation before weekly selection",
+    "queue_key": "canonical workbook ID",
+    "backfill": "existing catalog, excluding completed tutorials; idempotent",
+    "bidirectional_links": true
+  }
+}

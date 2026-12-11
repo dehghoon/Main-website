@@ -40,6 +40,7 @@ export default async function LearningPage() {
           <a className="primaryButton" href="#learning-search">Search Resources</a>
           <a className="secondaryButton" href="#folders">Browse by Folder</a>
           <Link className="secondaryButton" href="/learning/workbooks">Calculation Workbooks</Link>
+          <Link className="secondaryButton" href="/learning/tutorials">Linkoteq Tutorials</Link>
           <a className="secondaryButton" href="#resources-workspace">Resources Workspace</a>
         </nav>
       </header>
