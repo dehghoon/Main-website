@@ -51,6 +51,12 @@ export class DirectPublisher {
   const r=await this.request(url,{method:body===undefined?'GET':'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',...extra},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(45000)});
   const data=await r.json().catch(()=>null);
   if(!r.ok||data?.error){
+   // Record only numeric provider diagnostics; never log tokens, URLs, captions or raw responses.
+   if(new URL(url).hostname==='graph.facebook.com'){
+    const code=Number.isSafeInteger(data?.error?.code)?data.error.code:null;
+    const subcode=Number.isSafeInteger(data?.error?.error_subcode)?data.error.error_subcode:null;
+    console.warn(JSON.stringify({event:'news_meta_api_rejected',operation:new URL(url).pathname.endsWith('/videos')?'video': 'graph',http_status:r.status,code,subcode}));
+   }
    const authRejected=((r.status===401||r.status===403)&&!!(data?.error?.code||data?.code))||([400,401,403].includes(r.status)&&[10,190,200].includes(data?.error?.code));
    fail(authRejected?'publish_permission_denied':'publish_provider_rejected');
   }
