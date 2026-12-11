@@ -6,6 +6,7 @@ import { learningRobots } from '@/lib/learning/seo';
 import { learningResources } from '@/lib/learning/catalog';
 import { getWorkbook, workbookCategories, workbookPath } from '@/lib/workbooks/catalog';
 import { privateWorkbookPreview, workbookAsset } from '@/lib/workbooks/assets';
+import { localWorkbookPreview } from '@/lib/workbooks/previews';
 import WorkbookPreview from '../workbook-preview';
 import WorkbookDownload from './download';
 import learningStyles from '../../learning.module.css';
@@ -21,13 +22,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = `${workbook.title} Excel Workbook | Linkoteq`;
   const description = `${workbook.title} Excel workbook. ${workbook.summary}`;
   const canonical = SITE_ORIGIN + workbookPath(id);
+  const preview = localWorkbookPreview(id);
+  const images = preview ? [{ url: SITE_ORIGIN + preview.src, alt: `${workbook.title} — ${preview.kind === 'worksheet' ? 'worksheet excerpt' : 'illustrated workbook guide'}` }] : undefined;
   return {
     title,
     description,
     alternates: { canonical },
     robots: learningRobots(),
-    openGraph: { title, description, url: canonical, type: 'website' },
-    twitter: { card: 'summary', title, description },
+    openGraph: { title, description, url: canonical, type: 'website', images },
+    twitter: { card: images ? 'summary_large_image' : 'summary', title, description, images: images?.map(image => image.url) },
   };
 }
 
