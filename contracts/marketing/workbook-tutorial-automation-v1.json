@@ -41,5 +41,23 @@
     "automatic paid video generation",
     "unapproved publication",
     "changes to Core or access rules"
-  ]
+  ],
+  "shared_publisher": {
+    "existing_function": "news-manual-publish",
+    "existing_modules": [
+      "direct.ts",
+      "windsor.ts"
+    ],
+    "credential_scope": "same Supabase project and existing runtime environment; no duplicated credentials",
+    "existing_supported_networks": [
+      "linkedin",
+      "facebook",
+      "instagram"
+    ],
+    "pending_networks": [
+      "youtube",
+      "reddit"
+    ],
+    "integration_requirement": "Extract or reuse provider modules behind an independent tutorial dispatch ledger; never create fake news assets or invoke news_confirm_publication for tutorials. Enable additional networks only after verified adapter support. No automatic retry after ambiguous provider write."
+  }
 }
