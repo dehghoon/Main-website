@@ -40,12 +40,24 @@ test('Instagram videos use a Reel container and stay pending while processing',a
  const j=job('instagram','video'),s=await p.prepare(j,['https://media.test/v.mp4'],async()=>{});
  assert.equal(bodies[0].media_type,'REELS');assert.equal(await p.ready(j,s),false);assert.equal(bodies.length,1);
 });
-test('Facebook retains independent collage and Page-video publication with final IDs',async()=>{
- const calls=[];const p=new DirectPublisher(config,async(url,opts)=>{calls.push({url,body:JSON.parse(opts.body)});return Response.json({id:'12345678912345',post_id:'123456789_12345678912345'});});
+test('Facebook retains collage and stages Reel upload before final publication',async()=>{
+ const calls=[],states=[],id='12345678912345',url='https://media.test/movie.mp4';
+ const p=new DirectPublisher(config,async(u,opts)=>{const body=opts.body?JSON.parse(opts.body):null;calls.push({url:u,body,headers:opts.headers});
+ if(u.endsWith('/photos'))return Response.json({post_id:'123456789_12345678912345'});
+ if(body?.upload_phase==='start')return Response.json({video_id:id,upload_url:'https://rupload.facebook.com/video-upload/v25.0/'+id});
+ return Response.json({success:true});});
  assert.equal(await p.publish(job('facebook','image'),['https://media.test/collage.jpg'],{}),'123456789_12345678912345');
- await p.publish(job('facebook','video'),['https://media.test/movie.mp4'],{});
- assert(calls[0].url.endsWith('/photos'));assert.equal(calls[0].body.caption.includes('#Engineering'),true);
- assert(calls[1].url.endsWith('/videos'));assert.equal(calls[1].body.file_url,'https://media.test/movie.mp4');
+ const j=job('facebook','video'),s=await p.prepare(j,[url],async v=>states.push(v));
+ assert.equal(states[0].container_id,id);assert.equal(states[0].phase,'preparing');assert.equal(s.phase,'waiting-media');
+ assert.equal(await p.publish(j,[url],s),id);
+ assert(calls[0].url.endsWith('/photos'));assert(calls[0].body.caption.includes('#Engineering'));
+ assert(calls[1].url.endsWith('/video_reels'));assert.equal(calls[1].body.upload_phase,'start');
+ assert.equal(calls[2].headers.file_url,url);assert.equal(calls[2].headers.Authorization,'OAuth secret-meta');
+ assert.equal(calls[3].body.upload_phase,'finish');assert.equal(calls[3].body.video_id,id);assert.equal(calls[3].body.video_state,'PUBLISHED');
+});
+test('Facebook rejects foreign upload URLs before transmitting credentials',async()=>{
+ let calls=0;const p=new DirectPublisher(config,async()=>{calls++;return Response.json({video_id:'123',upload_url:'https://evil.test/123'});});
+ await assert.rejects(p.prepare(job('facebook','video'),['https://media.test/v.mp4'],async()=>{}),/invalid_upload_url/);assert.equal(calls,1);
 });
 test('LinkedIn video uploads exact ordered byte ranges, saves ETags, finalizes and creates a media post',async()=>{
  const calls=[],uploaded=[],states=[];
