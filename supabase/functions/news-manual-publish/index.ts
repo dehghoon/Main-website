@@ -58,7 +58,10 @@ Deno.serve(async req=>{
   if(typeof job.description!=='string'||job.description.trim().length<40||caption.length>({instagram:2200,linkedin:3000,facebook:63206}[platform]))throw new DirectError('description_length_invalid');
   if(!resume){
    // Validate the actual first-party bytes, not a file suffix or a successful HEAD.
-   for(const url of [...new Set([...urls,newest('image',5)])])await publisher.bytes(url,urls.includes(url)?job.kind:'image');
+   for(const url of [...new Set([...urls,newest('image',5)])]){
+    if(job.kind==='video'&&urls.includes(url))await publisher.videoSize(url);
+    else await publisher.bytes(url,'image');
+   }
    if(job.kind==='image'){
     const {error}=await db.from('ai_news_social_publications').update({status:'blocked',error_message:'Handled by owner-directed direct API workspace'}).eq('asset_id',job.asset_id).eq('platform',platform).in('status',['pending','failed','blocked']);
     if(error)return reply({error:'publish_legacy_queue_unavailable'},503);
