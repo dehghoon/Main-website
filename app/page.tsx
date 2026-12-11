@@ -126,6 +126,17 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="homeSection homeWhite" id="ai-structural-engineering" aria-labelledby="ai-engineering-heading">
+        <div className="homeContainer homeSplit">
+          <div>
+            <h2 id="ai-engineering-heading">AI Structural Engineering</h2>
+            <p>Explore Linkoteq's connected workflow from architectural PDF drawings and SAP2000, ETABS and STAAD.Pro model import workflows to structural recognition, editable online 3D models and engineering calculations. Discover the roadmap for Revit, CAD drawings and preliminary calculation packages, alongside available tools and Beta access.</p>
+            <a className="homeButton homePrimary" href="/knowledge/ai-structural-engineering">Explore AI Structural Engineering <ArrowRight size={18} aria-hidden="true" /></a>
+          </div>
+          <Image src="/homepage/3d-model.webp" alt="Illustration of a structural frame with beams and columns" width={900} height={600} sizes="(max-width: 680px) 90vw, 45vw" style={{width:"100%",height:"auto",borderRadius:12}} />
+        </div>
+      </section>
+
       <section className="homeSection homeRoadmap" id="roadmap" aria-labelledby="roadmap-heading">
         <div className="homeContainer">
           <header className="homeIntro">
