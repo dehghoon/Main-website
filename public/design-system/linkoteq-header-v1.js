@@ -53,9 +53,11 @@ const knowledgeLinks = [
  ["Documentation", base + "/knowledge/documentation"],
  ["Structural Labeling", base + "/structural-labeling"],
 ];
-const platformLinks = [
+const aiPlatformLinks = [
+ ["Platform Overview", base + "/#platform"],
  ["AI Structural Engineering", accountOrigin + "/knowledge/ai-structural-engineering"],
- ["AI Platform", base + "/#platform"],
+];
+const platformLinks = [
  ["Roadmap", base + "/#roadmap"],
 ];
 
@@ -181,6 +183,7 @@ const signDrop=drop("Sign In",signInLinks,top);signDrop.classList.add("sign-drop
 const second = document.createElement("nav");
 second.className = "second";
 second.setAttribute("aria-label", "Platform navigation");
+drop("AI Platform", aiPlatformLinks, second);
 for (const [label, url] of platformLinks) link(label, url, second);
 drop("Knowledge Center", knowledgeLinks, second);
 link("Blog", base + "/blog", second);
@@ -226,6 +229,7 @@ const divider = document.createElement("hr");
 divider.className = "drawer-divider";
 drawer.append(divider);
 drawerLabel("Explore Linkoteq");
+drawerGroup("AI Platform", aiPlatformLinks);
 for (const [label, url] of platformLinks) link(label, url, drawer);
 drawerGroup("Knowledge Center", knowledgeLinks);
 link("Blog", base + "/blog", drawer);
