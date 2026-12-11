@@ -4,7 +4,7 @@ import { INTERNAL_CALCULATOR_URLS } from "@/lib/tool-access/catalog";
 import ToolPreviewAnalytics from "../tool-preview-analytics";
 import styles from "../tools.module.css";
 
-const title = "Seismic Load Calculator | Linkoteq";
+const title = "NBCC Seismic Load Calculator | Linkoteq";
 const description = "Explore Linkoteq’s Beta calculator for NBCC 2010 and 2020 seismic base shear and storey forces.";
 const canonical = `${SITE_ORIGIN}/tools/seismic`;
 
@@ -24,6 +24,9 @@ export default function SeismicPreviewPage() {
         <h1>Seismic Load Calculator</h1>
         <p>Enter building height, storey weights, site hazard and structural system inputs to review seismic base shear and storey forces. The calculator supports NBCC 2010 and NBCC 2020 and can compare the two editions.</p>
         <p className={styles.warning}>NBCC 2020 results are for engineering evaluation. The site benchmark and independent engineering verification are pending.</p>
+        <h2>Site hazard inputs and seismic design forces</h2>
+        <p>Site hazard values are inputs to the building force calculation; this preview is not a replacement for an official seismic hazard lookup. Confirm the applicable code edition and project inputs.</p>
+        <p><a href="/learning/workbooks">Structural engineering workbooks</a></p>
         <ToolPreviewAnalytics toolKey="earthquake" trialDays={null} url={INTERNAL_CALCULATOR_URLS.earthquake} internalLabel="Open Seismic Load Calculator" />
       </header>
     </main>
