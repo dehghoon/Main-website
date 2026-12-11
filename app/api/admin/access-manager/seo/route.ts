@@ -75,8 +75,9 @@ export async function POST(request:Request){try{
   if(typeof b.id!=='string'||!/^[0-9a-f-]{36}$/i.test(b.id)||!verification||!site||!social)return bad();
   const found=await db.from('seo_social_links').select('platform,social_url').eq('id',b.id).maybeSingle();
   if(found.error||!found.data)throw Error('seo_workflow_save_failed');
-  if(verification==='verified'&&!publicSocialUrl(found.data.social_url,found.data.platform))return bad();
-  const saved=await db.from('seo_social_links').update({verification_status:verification,website_to_social:site,social_to_website:social,verified_at:verification==='verified'?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq('id',b.id);
+  const permalink=typeof b.socialUrl==='string'?(b.socialUrl?publicSocialUrl(b.socialUrl,found.data.platform):null):publicSocialUrl(found.data.social_url,found.data.platform);
+  if((b.socialUrl&&!permalink)||(verification==='verified'&&!permalink))return bad();
+  const saved=await db.from('seo_social_links').update({social_url:permalink,verification_status:verification,website_to_social:site,social_to_website:social,verified_at:verification==='verified'?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq('id',b.id);
   if(saved.error)throw Error('seo_workflow_save_failed');
   return Response.json({status:'saved'},{headers:privateHeaders});
  }
