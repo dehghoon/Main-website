@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   description,
   alternates: { canonical },
   openGraph: { title, description, url: canonical, images: [`${SITE_ORIGIN}/tools/snow-load-preview.jpg`] },
+  twitter: { card: "summary_large_image", title, description, images: [`${SITE_ORIGIN}/tools/snow-load-preview.jpg`] },
 };
 
 export default function ToolsPage() {
@@ -18,6 +19,7 @@ export default function ToolsPage() {
     <main className={styles.shell}>
       <h1>Structural engineering tools</h1>
       <p>See sample calculations and preview the 3D workspace before creating an account.</p>
+      <p>Explore how these tools fit into Linkoteq’s <a href="/knowledge/ai-structural-engineering">AI-assisted structural engineering and calculation automation roadmap</a>.</p>
       <div className={styles.catalog}>
         {PUBLIC_TOOLS.map(tool => (
           <article className={styles.card} key={tool.key}>
