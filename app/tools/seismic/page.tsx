@@ -13,6 +13,7 @@ export const metadata: Metadata = {
   description,
   alternates: { canonical },
   openGraph: { title, description, url: canonical },
+  twitter: { card: 'summary', title, description },
 };
 
 export default function SeismicPreviewPage() {
@@ -21,13 +22,14 @@ export default function SeismicPreviewPage() {
       <a className={styles.back} href="/tools">← Engineering tools</a>
       <header className={styles.intro}>
         <span className={styles.badge}>Beta</span>
-        <h1>Seismic Load Calculator</h1>
+        <h1>NBCC Seismic Load Calculator</h1>
         <p>Enter building height, storey weights, site hazard and structural system inputs to review seismic base shear and storey forces. The calculator supports NBCC 2010 and NBCC 2020 and can compare the two editions.</p>
         <p className={styles.warning}>NBCC 2020 results are for engineering evaluation. The site benchmark and independent engineering verification are pending.</p>
         <h2>Site hazard inputs and seismic design forces</h2>
         <p>Site hazard values are inputs to the building force calculation; this preview is not a replacement for an official seismic hazard lookup. Confirm the applicable code edition and project inputs.</p>
         <p><a href="/learning/workbooks">Structural engineering workbooks</a></p>
         <ToolPreviewAnalytics toolKey="earthquake" trialDays={null} url={INTERNAL_CALCULATOR_URLS.earthquake} internalLabel="Open Seismic Load Calculator" />
+      <p><a href="/knowledge/ai-structural-engineering">Structural engineering workflow roadmap</a> · <a href="https://chatgpt.com/b/linkoteq" target="_blank" rel="noopener noreferrer">Ask Linkoteq AI</a></p>
       </header>
     </main>
   );
