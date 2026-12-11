@@ -33,6 +33,7 @@ export default function WorkbooksPage() {
       <header className={styles.hero}>
         <h1>Calculation Workbooks</h1>
         <p>Find a workbook and see what goes in, where to read the results and which worked guides cover the same topic.</p>
+        <p>Explore the relationship between calculation workbooks and <Link href="/knowledge/ai-structural-engineering">structural engineering automation</Link>.</p>
       </header>
       <WorkbookBrowser privatePreviews={privatePreviews} />
       <p className={styles.notice}>
