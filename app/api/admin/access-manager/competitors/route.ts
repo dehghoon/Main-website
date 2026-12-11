@@ -1,3 +1,4 @@
+import {keywordOpportunities} from '@/lib/seo/keyword-opportunities';
 import {seoContext,seoError,privateHeaders,readLighthouseArtifacts,competitorAuditStatus,runCompetitorAudit} from '@/lib/seo/server';
 import targets from '@/scripts/seo/competitors.json';
 export const maxDuration=120;
@@ -37,7 +38,7 @@ export async function GET(request:Request){try{
  ]);
  // Limit private Google data to the existing verified owner route. Never send it to GitHub.
  const reports=(own.data||[]).map(r=>({period_start:r.period_start,period_end:r.period_end,generated_at:r.generated_at,status:r.status,ga4:r.sources?.ga4,searchConsole:r.sources?.searchConsole,recommendations:Array.isArray(r.recommendations)?r.recommendations.filter((x:any)=>['ga4','searchConsole'].includes(x.source)):[]}));
- return Response.json({targets,reports,workflow,monthlyVisits:visits.data||[],monthlyVisitsError:!!visits.error,marketReports:market.error?[]:(market.data||[]).map(x=>x.payload),marketError:market.error?'market_storage_unavailable':null,googleError:own.error?'seo_reports_unavailable':null,...technical},{headers:privateHeaders});
+ return Response.json({keywordOpportunities:keywordOpportunities(reports,(market.data||[]).map(x=>x.payload)),targets,reports,workflow,monthlyVisits:visits.data||[],monthlyVisitsError:!!visits.error,marketReports:market.error?[]:(market.data||[]).map(x=>x.payload),marketError:market.error?'market_storage_unavailable':null,googleError:own.error?'seo_reports_unavailable':null,...technical},{headers:privateHeaders});
 }catch(e){return seoError(e);}}
 
 export async function POST(request:Request){try{
