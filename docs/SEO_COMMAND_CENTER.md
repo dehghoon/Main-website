@@ -48,3 +48,6 @@ A separate authorized ChatGPT weekly SEO task calls the private Google collectio
 - https://developers.google.com/webmaster-tools/v1/how-tos/authorizing
 - https://developers.google.com/my-business/reference/performance/rest/v1/locations/fetchMultiDailyMetricsTimeSeries
 - https://github.com/GoogleChrome/lighthouse
+
+## Product and workbook inventory
+The owner SEO workspace includes a searchable inventory of Home, AI landing, eight tool landings and catalog workbook routes. Suggested target phrases are not verified search volumes or editorial approvals. Exact canonical URL matches use the selected saved Search Console report; absent rows remain unavailable, not zero. GPT8 owns individual editorial review and GPT4 implements approved changes. Existing owner access, report collection and publishing remain unchanged. Next increments: published blog/news inventory, persisted audit and task status, verified social permalink mapping, page/query pairs and 28/90-day reports, sitemap-wide lightweight checks and rotating Lighthouse coverage.
