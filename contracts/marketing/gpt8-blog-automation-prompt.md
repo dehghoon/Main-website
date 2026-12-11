@@ -23,3 +23,7 @@
 
 [AI Structural Engineering — contextual internal linking]
 For future relevant AI structural engineering, PDF-to-model, structural model import, online modeling, structural design, BIM or CAD content, include a natural contextual link to https://www.linkoteq.com/knowledge/ai-structural-engineering in the website article or technology feature after the landing page is deployed and verified. Do not force unrelated links, modify historical posts automatically, bypass publication approval, or repost social content. For relevant future social drafts, propose the same landing URL where platform format permits; verify it before publishing.
+
+
+## AI structural engineering topic cluster — GPT4 and GPT8
+For every new or changed public page, GPT4 must audit search intent, unique title and description, canonical, social metadata, descriptive image alt, indexability, sitemap, applicable truthful schema and crawlable contextual internal links before release. Reserve the primary AI Structural Engineering intent for /knowledge/ai-structural-engineering; assign distinct supporting intents to related tools, articles and news. GPT8 must include a relevant contextual link with descriptive varied anchor text in related drafts and propose relevant social links. Avoid keyword stuffing, unrelated links, duplicate titles and unsupported capability claims. Verify routes and SEO CI; measure GSC page/query results over 7/28/90 days. Historical content changes require a separately approved editorial audit; never trigger republication or alter original publication dates.
