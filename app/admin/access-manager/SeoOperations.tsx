@@ -44,8 +44,7 @@ export default function SeoOperations({token,preview,data,inventory,onSaved}:{to
  const published=data.socialCandidates.filter(x=>x.status==='published');
  const withUrl=published.filter(x=>x.permalink);
  return <div>
-  <section className={styles.box} aria-label="ممیزی اختصاصی SEO">
-   <h4>ممیزی محتوایی GPT8 و کنترل فنی GPT4</h4>
+  <details className={styles.box}><summary>ممیزی محتوایی GPT8 و کنترل فنی GPT4</summary>
    <p>{audited} صفحه دارای سابقهٔ بازبینی؛ {approved} تأییدشده. عنوان‌های پیشنهادی و داده‌های قالب مشترک به‌تنهایی به معنی تأیید SEO نیستند.</p>
    {!data.workflowAvailable&&<p role="alert">جدول‌های خصوصی گردش‌کار در سرور هنوز آماده نیستند؛ ویرایش غیرفعال است.</p>}
    <div className={styles.actions}>
@@ -56,9 +55,8 @@ export default function SeoOperations({token,preview,data,inventory,onSaved}:{to
    <label>عبارت جست‌وجوی اصلی <input value={intent} maxLength={180} onChange={e=>setIntent(e.target.value)} placeholder="مثال: Reinforced Concrete Beam Design Excel"/></label>
    <label>شواهد و اصلاحات <textarea value={notes} maxLength={3000} rows={3} onChange={e=>setNotes(e.target.value)} placeholder="منبع، محدودیت‌ها و تصمیم تحریریه"/></label>
    <div className={styles.actions}><button type="button" disabled={disabled} onClick={()=>void send('save-page-review',{websitePath:page,primaryQuery:intent,reviewerNotes:notes,assignedTo:assigned,reviewStatus:review})}>ذخیره ممیزی صفحه</button></div>
-  </section>
-  <section className={styles.box} aria-label="وظایف SEO">
-   <h4>وظایف GPT8 و GPT4</h4>
+  </details>
+  <details className={styles.box}><summary>وظایف GPT8 و GPT4</summary>
    <p>ثبت پیگیری محتوا، متاتگ، تصویر، لینک‌سازی یا مشکلات فنی بدون تغییر خودکار صفحات عمومی.</p>
    <label>عنوان کار <input maxLength={180} value={title} onChange={e=>setTitle(e.target.value)} placeholder="مثال: اصلاح عنوان اکسل طراحی تیر"/></label>
    <label>جزئیات و شواهد <textarea maxLength={3000} value={details} onChange={e=>setDetails(e.target.value)} rows={2}/></label>
@@ -68,9 +66,8 @@ export default function SeoOperations({token,preview,data,inventory,onSaved}:{to
     <button type="button" disabled={disabled||title.trim().length<3} onClick={()=>void send('create-seo-task',{websitePath:page,title,details,assignedTo:taskOwner,priority,source:'manual'}).then(ok=>{if(ok){setTitle('');setDetails('');}})}>ایجاد وظیفه</button>
    </div>
    <div className={styles.scroll}><table><thead><tr><th>صفحه / کار</th><th>مسئول</th><th>اولویت</th><th>وضعیت</th></tr></thead><tbody>{data.actionItems.map(x=><tr key={x.id}><td><strong>{x.title}</strong><p dir="ltr">{x.website_path}</p>{x.details&&<details><summary>جزئیات</summary><p>{x.details}</p></details>}</td><td>{x.assigned_to}</td><td>{x.priority}</td><td><select disabled={disabled} value={x.status} onChange={e=>void send('update-seo-task',{id:x.id,status:e.target.value})}>{taskStatuses.map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></td></tr>)}</tbody></table>{!data.actionItems.length&&<p>هنوز وظیفه‌ای ثبت نشده است.</p>}</div>
-  </section>
-  <section className={styles.box} aria-label="ارتباط محتوای اجتماعی و سایت">
-   <h4>Social Link Tracker</h4>
+  </details>
+  <details className={styles.box}><summary>Social Link Tracker</summary>
    <p>براساس اطلاعات ثبت‌شده در Supabase: {published.length} انتشار موفق؛ {withUrl.length} مورد دارای لینک عمومی ثبت‌شده. وجود URL به‌تنهایی به معنی تأیید دستی محتوای مقصد نیست.</p>
    <p>پیگیری‌های ذخیره‌شده: {tracked} · لینک‌های بازبینی و تأییدشده: {verified}. این بخش بدون تغییر موتورهای انتشار LinkedIn، Facebook، Instagram، YouTube و Reddit عمل می‌کند.</p>
    <label>فیلتر انتشار <select value={candidateStatus} onChange={e=>setCandidateStatus(e.target.value)}><option value="published">منتشرشده</option><option value="uncertain">نامشخص</option><option value="failed">ناموفق</option><option value="pending">در انتظار</option></select></label>
@@ -86,7 +83,7 @@ export default function SeoOperations({token,preview,data,inventory,onSaved}:{to
     const change=(key:keyof typeof v,value:string)=>setEdits(old=>({...old,[x.id]:{...v,[key]:value}}));
     return <tr key={x.id}><td><span dir="ltr">{x.website_path}</span><p>{x.platform} / {x.source_kind}</p></td><td><input type="url" value={v.socialUrl} onChange={e=>change('socialUrl',e.target.value)}/>{x.social_url&&<a href={x.social_url} target="_blank" rel="noreferrer">بازکردن</a>}</td><td><select value={v.verificationStatus} onChange={e=>change('verificationStatus',e.target.value)}><option value="needs_review">نیازمند بررسی</option><option value="verified">تأیید دستی</option><option value="rejected">رد</option></select></td><td><select value={v.websiteToSocial} onChange={e=>change('websiteToSocial',e.target.value)}>{linkStatuses.map(([k,l])=><option value={k} key={k}>{l}</option>)}</select></td><td><select value={v.socialToWebsite} onChange={e=>change('socialToWebsite',e.target.value)}>{linkStatuses.map(([k,l])=><option value={k} key={k}>{l}</option>)}</select></td><td><button type="button" disabled={disabled} onClick={()=>void send('update-social-link',{id:x.id,...v})}>ذخیره</button></td></tr>;
    })}</tbody></table>{!data.socialLinks.length&&<p>هیچ لینک اجتماعی برای تأیید ثبت نشده است.</p>}</div>
-  </section>
+  </details>
   {message&&<p role="status" className={styles.message}>{message}</p>}
  </div>;
 }
