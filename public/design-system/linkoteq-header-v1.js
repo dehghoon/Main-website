@@ -54,6 +54,7 @@ const knowledgeLinks = [
  ["Structural Labeling", base + "/structural-labeling"],
 ];
 const platformLinks = [
+ ["AI Structural Engineering", accountOrigin + "/knowledge/ai-structural-engineering"],
  ["AI Platform", base + "/#platform"],
  ["Roadmap", base + "/#roadmap"],
 ];
