@@ -142,6 +142,7 @@ export default function NewsWorkspace({report,token,onRefresh}:{report:Workspace
  {batchResults.length>0&&<ul aria-label="نتیجهٔ انتشار در سه شبکه">{batchResults.map(r=><li key={r.platform}>{r.platform}: {statusLabels[r.status]||r.status}{r.error&&<> · {errors[r.error]||r.error}</>}</li>)}</ul>}
 
  <section><h4>YouTube @linkoteq · Reddit u/Linkoteq</h4>
+ <button type="button" disabled={busy} onClick={()=>void run(async()=>{const result=await api('video-social',{action:'connection-status'});setVideoResults((['youtube','reddit'] as const).map(network=>{const s=result[network];return network+' · '+(s.verified?'Connection verified':s.error||'Connection check failed')+(s.missing?.length?' · Missing: '+s.missing.join(', '):'');}));})}>Test YouTube / Reddit Connection</button>
  <p>ویدیوی مربعی یا عمودی تا سه دقیقه برای Shorts ارسال می‌شود. ویدیوهای دیگر به‌صورت عادی بارگذاری می‌شوند. در Reddit لینک ویدیو به انجمن‌های عضو ارسال می‌شود و نتیجهٔ هر انجمن جدا ثبت می‌شود.</p>
  <details><summary>اتصال حساب‌های انتشار در Vercel</summary>
  <p>در تنظیمات Production پروژهٔ main-website، برای هر حساب سه متغیر سروری CLIENT_ID، CLIENT_SECRET و REFRESH_TOKEN را با پیشوند YOUTUBE_ یا REDDIT_ ثبت و دوباره دپلوی کنید. توکن Google باید دسترسی youtube.upload و youtube.readonly برای کانال @linkoteq داشته باشد. برای Reddit دسترسی‌های identity، mysubreddits، read و submit روی حساب u/Linkoteq لازم است.</p>
