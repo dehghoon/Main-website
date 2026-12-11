@@ -38,7 +38,7 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
    twitter:{card:"summary",title:"Linkoteq Blog",description:"Engineering insight from Linkoteq."}
   };
  }
- const title=article.seo_title||article.title;
+ const title=(article.seo_title||article.title).replace(/\s*\|\s*Linkoteq$/i,"");
  const description=article.seo_description||article.excerpt||"Engineering insight from Linkoteq.";
  const image=article.cover_image_url?.trim()||undefined;
  const alt=article.cover_image_alt||article.title;
