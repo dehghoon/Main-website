@@ -20,7 +20,8 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const tool = getTool((await params).slug);
-  const title = `${tool.name} | Linkoteq`;
+  const titles: Record<string,string> = { "snow-load": "Canadian Roof Snow Load Calculator", "w-section": "CSA S16 Steel W-Section Design Calculator", "3d-model": "Online 3D Structural Modeling Software" };
+  const title = `${titles[tool.slug] || tool.name} | Linkoteq`;
   const canonical = SITE_ORIGIN + toolPreviewPath(tool);
   const image = `${SITE_ORIGIN}/tools/${tool.slug}-preview.jpg`;
   return {
@@ -47,6 +48,7 @@ export default async function ToolPreviewPage({ params }: Props) {
           <span className={styles.badge}>{tool.trialDays ? `${tool.trialDays}-day Trial` : "Beta"}</span>
           <h1>{tool.name}</h1>
           <p>{tool.description}</p>
+          <p>See how this tool fits into our <a href="/knowledge/ai-structural-engineering">connected structural modeling and engineering calculation roadmap</a>.</p>
           <ToolPreviewAnalytics key={tool.key} toolKey={tool.key} trialDays={tool.trialDays} url={tool.url} />
         </header>
         <figure className={styles.model}>

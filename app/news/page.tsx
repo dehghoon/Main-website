@@ -42,6 +42,7 @@ export default async function NewsPage() {
                 <time dateTime={card.date}>{dateFormat.format(new Date(card.date))}</time>
                 <h2>{card.title}</h2>
                 <p>{card.summary}</p>
+                {/\b(AI|artificial intelligence|BIM|structural model|drawing recognition)\b/i.test(card.title + " " + card.summary) && <p>Related: <a href="/knowledge/ai-structural-engineering">Linkoteq’s AI-assisted structural engineering roadmap</a>.</p>}
                 <div className={styles.links}>
                   <a href={card.sourceUrl} target="_blank" rel="noopener noreferrer">Original source <ArrowUpRight size={15} aria-hidden="true" /></a>
                   {card.links.map(({ platform, url }) => (
