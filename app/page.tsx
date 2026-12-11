@@ -22,7 +22,7 @@ const workflowHighlights = [
 
 const products = [
   { title: "Engineering tools", description: "Explore tools for roof snow loads, steel member checks and early-stage structural modeling.", icon: Wrench, href: "#tools", action: "Explore tools" },
-  { title: "Drawing intelligence", description: "Identify grids, members and relationships in structural drawings.", icon: FileSearch, href: "#roadmap", action: "View roadmap", upcoming: true },
+  { title: "Drawing intelligence", description: "Identify grids, members and relationships in structural drawings.", icon: FileSearch, href: "/knowledge/ai-structural-engineering", action: "Explore AI structural engineering", upcoming: true },
   { title: "Model orchestration", description: "Connect model objects with the engineering checks that apply to them.", icon: Layers3, href: "#roadmap", action: "View roadmap", upcoming: true },
 ];
 
