@@ -1,6 +1,9 @@
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
-const urls=['https://www.linkoteq.com/','https://www.linkoteq.com/tools','https://www.linkoteq.com/blog','https://www.linkoteq.com/tools/snow-load','https://www.linkoteq.com/tools/w-section'];
+const fixed=['https://www.linkoteq.com/','https://www.linkoteq.com/tools','https://www.linkoteq.com/blog'];
+const rotating=['https://www.linkoteq.com/tools/snow-load','https://www.linkoteq.com/tools/w-section','https://www.linkoteq.com/tools/3d-model','https://www.linkoteq.com/tools/wind-load','https://www.linkoteq.com/tools/seismic','https://www.linkoteq.com/tools/2d-analysis','https://www.linkoteq.com/tools/wood-design','https://www.linkoteq.com/tools/concrete-beam','https://www.linkoteq.com/knowledge/ai-structural-engineering','https://www.linkoteq.com/learning/workbooks'];
+const week=Math.floor(Date.now()/604800000);
+const urls=[...fixed,rotating[week%rotating.length],rotating[(week+5)%rotating.length]];
 const dir='.seo-audit';fs.mkdirSync(dir,{recursive:true});const pages=[];
 for(const [i,url] of urls.entries())for(const strategy of ['mobile','desktop']){
  const output=`${dir}/${i}-${strategy}.json`;
