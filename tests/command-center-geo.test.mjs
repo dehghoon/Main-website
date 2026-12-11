@@ -51,7 +51,7 @@ test('GEO tables have RLS, no public role access, and a service-role-only write 
  const {PGlite}=await import('@electric-sql/pglite');
  const db=new PGlite();
  await db.exec('create role anon; create role authenticated; create role service_role bypassrls;');
- for(const name of ['20261211210000_geo_visibility_private_observations.sql','20261211211000_geo_opportunity_private_owner_assessments.sql'])
+ for(const name of ['20261211210000_geo_visibility_private_observations.sql','20261211211000_geo_opportunity_private_owner_assessments.sql','20261211212000_geo_least_privilege.sql'])
   await db.exec(fs.readFileSync('supabase/migrations/'+name,'utf8'));
  for(const role of ['anon','authenticated']){
   await db.exec('set role '+role);
@@ -61,6 +61,8 @@ test('GEO tables have RLS, no public role access, and a service-role-only write 
  await db.exec('set role service_role');
  await db.query("insert into public.geo_visibility_observations (topic,query_text,engine,market,mention_found,evidence_url,observed_at) values ('NBCC 2020 roof snow load','Canadian snow load','chatgpt','CA',true,'https://chatgpt.com/share/example',now())");
  assert.equal((await db.query('select count(*)::int as n from public.geo_visibility_observations')).rows[0].n,1);
+ await assert.rejects(db.query('delete from public.geo_visibility_observations'),/permission denied/);
+ await assert.rejects(db.query("update public.geo_visibility_observations set mention_found=false"),/permission denied/);
  await db.close();
 });
 test('GEO endpoints are owner-verified and do not call paid SEO or AI providers',()=>{
