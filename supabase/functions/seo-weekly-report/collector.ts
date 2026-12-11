@@ -72,16 +72,30 @@ export class Collector {
   const result=await Promise.all([ga4,searchConsole,business]);return {ga4:result[0],searchConsole:result[1],business:result[2]};
  }
  async technical():Promise<Result>{
-  const pages=await Promise.all(auditUrls.map(async url=>{try{
+  const urls=new Set(auditUrls);
+  let discovery='baseline_only';
+  try {
+   const sitemap=await this.request('https://www.linkoteq.com/sitemap.xml',{redirect:'error',signal:AbortSignal.timeout(12000)});
+   if(sitemap.ok){const xml=await sitemap.text();for(const m of xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)){const u=new URL(m[1].trim());if(u.origin==='https://www.linkoteq.com'&&!u.search&&!u.hash&&/^\/(?:tools|learning|knowledge|blog|news)(?:\/|$)/.test(u.pathname))urls.add(u.href);}discovery='sitemap';}
+  }catch{}
+  const selected=[...urls].slice(0,300);
+  const pages: any[]=[];
+  const check=async (url:string)=>{try{
    const r=await this.request(url,{redirect:'error',signal:AbortSignal.timeout(18000)});const html=(await r.text()).slice(0,2000000);
    const title=/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim()||'';
    const meta=/<meta\b[^>]*\bname=["']description["'][^>]*>/i.exec(html)?.[0]||'';
    const description=/\bcontent=["']([^"']*)["']/i.exec(meta)?.[1]||'';
    const canonical=/<link\b[^>]*\brel=["']canonical["'][^>]*>/i.exec(html)?.[0]||'';
    const issues:string[]=[];if(!r.ok)issues.push('http_'+r.status);if(!title)issues.push('missing_title');if(!description)issues.push('missing_description');if(!canonical)issues.push('missing_canonical');if(!/<h1\b/i.test(html))issues.push('missing_h1');
+   const tags=html.match(/<img\b[^>]*>/gi)||[];
+   const missingAlt=tags.filter(t=>! /\balt\s*=\s*["']/i.test(t)).length;
+   if(missingAlt)issues.push('missing_image_alt:'+missingAlt);
+   if(!/<meta\b[^>]*property=["']og:title["']/i.test(html))issues.push('missing_og_title');
+   if(!/<meta\b[^>]*property=["']og:image["']/i.test(html))issues.push('missing_og_image');
    return {url,status:r.status,title,description,issues};
-  }catch{return {url,status:null,title:'',description:'',issues:['page_unavailable']};}}));
-  return {status:'ready',data:{pages,method:'Server HTML checks; not a Lighthouse score or a ranking forecast.'}};
+  }catch{return {url,status:null,title:'',description:'',issues:['page_unavailable']};}};
+  for(let i=0;i<selected.length;i+=12)pages.push(...await Promise.all(selected.slice(i,i+12).map(check)));
+  return {status:'ready',data:{pages,discovery,discovered:urls.size,checked:pages.length,method:'Server HTML checks; not a Lighthouse score or a ranking forecast.'}};
  }
 }
 export function recommendations(sources:Record<string,Result>):Recommendation[]{
