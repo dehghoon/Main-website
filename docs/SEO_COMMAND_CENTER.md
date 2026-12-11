@@ -67,3 +67,7 @@ Social publication candidates derive from existing blog and AI-news publishing r
 For product pages generated ahead of time, social links are refreshed through timed revalidation. Blog/workbook pages are already dynamic. News cards already carry platform links from the verified news feed. Do not promise instant two-way linking when a platform does not provide a usable permalink or a publication fails.
 
 Before any production release: run `npm run test:command-center`, `npm run typecheck`, SEO/editorial suites and the Vercel preview build; apply the additive Supabase migration in coordination with the website deployment; verify owner API, anonymous denial, and that no publication, historical article dates or Access Manager rule changed.
+
+
+## Competitive SEO reporting
+Use GET `/api/admin/access-manager/competitors` with the existing owner or verified service-role runner authorization. This reads stored market reports, monthly visits and validated Lighthouse artifacts; it does not trigger paid queries. POST audit remains owner-only. Compare CA/US separately, record source dates and missing coverage, distinguish estimated organic traffic from all-channel visits and measured GA4/GSC. Use up to five evidence-backed opportunities in weekly reports and existing SEO action items; owner editorial writes retain existing authorization. Track outcomes at 7/28/90 days. Do not interpret absence from sampled keywords as absence of rankings.
