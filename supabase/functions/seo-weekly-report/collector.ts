@@ -57,9 +57,9 @@ export class Collector {
    return {property:this.c.property,current:values(current),previous:values(previous),channels:rows(channels),pages:rows(pages),dataQuality:current.metadata||{}};
   });
   const searchConsole=run(status.searchConsole.configured,async()=>{
-   const report=(startDate:string,endDate:string,dimensions:string[]=[])=>this.json('https://www.googleapis.com/webmasters/v3/sites/'+encodeURIComponent(this.c.site)+'/searchAnalytics/query',needToken(),{startDate,endDate,dimensions,rowLimit:50,dataState:'final',type:'web'});
-   const [current,previous,queries,pages]=await Promise.all([report(w.start,w.end),report(w.previousStart,w.previousEnd),report(w.start,w.end,['query']),report(w.start,w.end,['page'])]);
-   return {site:this.c.site,current:current.rows?.[0]||{clicks:null,impressions:null,ctr:null,position:null},previous:previous.rows?.[0]||{clicks:null,impressions:null,ctr:null,position:null},queries:queries.rows||[],pages:pages.rows||[],note:'Top query/page rows can omit anonymized and long-tail traffic; averages are provider values, never summed.'};
+   const report=(startDate:string,endDate:string,dimensions:string[]=[])=>this.json('https://www.googleapis.com/webmasters/v3/sites/'+encodeURIComponent(this.c.site)+'/searchAnalytics/query',needToken(),{startDate,endDate,dimensions,rowLimit:dimensions.includes('page')?1000:50,dataState:'final',type:'web'});
+   const [current,previous,queries,pages,pageQueries,pages28,pages90]=await Promise.all([report(w.start,w.end),report(w.previousStart,w.previousEnd),report(w.start,w.end,['query']),report(w.start,w.end,['page']),report(w.start,w.end,['page','query']).catch(()=>null),report(new Date(Date.parse(w.end)-27*86400000).toISOString().slice(0,10),w.end,['page']).catch(()=>null),report(new Date(Date.parse(w.end)-89*86400000).toISOString().slice(0,10),w.end,['page']).catch(()=>null)]);
+   return {site:this.c.site,current:current.rows?.[0]||{clicks:null,impressions:null,ctr:null,position:null},previous:previous.rows?.[0]||{clicks:null,impressions:null,ctr:null,position:null},queries:queries.rows||[],pages:pages.rows||[],pageQueries:pageQueries?.rows??null,pages28:pages28?.rows??null,pages90:pages90?.rows??null,limits:{pageRows:1000,queryRows:50,partialWhenLimitReached:true},note:'Top query/page rows can omit anonymized and long-tail traffic; averages are provider values, never summed.'};
   });
   const business=run(status.business.configured,async()=>{
    const token=await this.token(true),metrics=['BUSINESS_IMPRESSIONS_DESKTOP_MAPS','BUSINESS_IMPRESSIONS_DESKTOP_SEARCH','BUSINESS_IMPRESSIONS_MOBILE_MAPS','BUSINESS_IMPRESSIONS_MOBILE_SEARCH','WEBSITE_CLICKS','CALL_CLICKS','BUSINESS_DIRECTION_REQUESTS'];
@@ -72,16 +72,33 @@ export class Collector {
   const result=await Promise.all([ga4,searchConsole,business]);return {ga4:result[0],searchConsole:result[1],business:result[2]};
  }
  async technical():Promise<Result>{
-  const pages=await Promise.all(auditUrls.map(async url=>{try{
+  const urls=new Set(auditUrls);
+  let discovery='baseline_only';
+  try {
+   const sitemap=await this.request('https://www.linkoteq.com/sitemap.xml',{redirect:'error',signal:AbortSignal.timeout(12000)});
+   if(sitemap.ok){const xml=(await sitemap.text()).slice(0,2000000);for(const m of xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)){try{const u=new URL(m[1].trim());if(u.origin==='https://www.linkoteq.com'&&!u.search&&!u.hash&&/^\/(?:tools|learning|knowledge|blog|news)(?:\/|$)/.test(u.pathname))urls.add(u.href);}catch{continue;}}discovery='sitemap';}
+  }catch{}
+  const rotating=[...urls].filter(url=>!auditUrls.includes(url));
+  const rotationWeek=Math.floor(Date.now()/604800000);
+  const offset=rotating.length?(rotationWeek*24)%rotating.length:0;
+  const selected=[...auditUrls,...Array.from({length:Math.min(24,rotating.length)},(_,i)=>rotating[(offset+i)%rotating.length])];
+  const pages: any[]=[];
+  const check=async (url:string)=>{try{
    const r=await this.request(url,{redirect:'error',signal:AbortSignal.timeout(18000)});const html=(await r.text()).slice(0,2000000);
    const title=/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim()||'';
    const meta=/<meta\b[^>]*\bname=["']description["'][^>]*>/i.exec(html)?.[0]||'';
    const description=/\bcontent=["']([^"']*)["']/i.exec(meta)?.[1]||'';
    const canonical=/<link\b[^>]*\brel=["']canonical["'][^>]*>/i.exec(html)?.[0]||'';
    const issues:string[]=[];if(!r.ok)issues.push('http_'+r.status);if(!title)issues.push('missing_title');if(!description)issues.push('missing_description');if(!canonical)issues.push('missing_canonical');if(!/<h1\b/i.test(html))issues.push('missing_h1');
+   const tags=html.match(/<img\b[^>]*>/gi)||[];
+   const missingAlt=tags.filter(t=>! /\balt\s*=\s*["']/i.test(t)).length;
+   if(missingAlt)issues.push('missing_image_alt:'+missingAlt);
+   if(!/<meta\b[^>]*property=["']og:title["']/i.test(html))issues.push('missing_og_title');
+   if(!/<meta\b[^>]*property=["']og:image["']/i.test(html))issues.push('missing_og_image');
    return {url,status:r.status,title,description,issues};
-  }catch{return {url,status:null,title:'',description:'',issues:['page_unavailable']};}}));
-  return {status:'ready',data:{pages,method:'Server HTML checks; not a Lighthouse score or a ranking forecast.'}};
+  }catch{return {url,status:null,title:'',description:'',issues:['page_unavailable']};}};
+  for(let i=0;i<selected.length;i+=12)pages.push(...await Promise.all(selected.slice(i,i+12).map(check)));
+  return {status:'ready',data:{pages,discovery,discovered:urls.size,checked:pages.length,rotationWeek,remainingThisRun:Math.max(0,urls.size-pages.length),method:'Server HTML checks; not a Lighthouse score or a ranking forecast.'}};
  }
 }
 export function recommendations(sources:Record<string,Result>):Recommendation[]{

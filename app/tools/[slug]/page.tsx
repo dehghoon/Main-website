@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { PUBLIC_TOOLS, SITE_ORIGIN, toolPreviewPath } from "@/lib/tool-discovery";
 import { BETA_WARNING } from "@/lib/tool-access/catalog";
 import ToolPreviewAnalytics from "../tool-preview-analytics";
+import SeoSocialLinks from "@/app/components/SeoSocialLinks";
 import styles from "../tools.module.css";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -13,6 +14,8 @@ function getTool(slug: string) {
   if (!tool) notFound();
   return tool;
 }
+
+export const revalidate = 900;
 
 export function generateStaticParams() {
   return PUBLIC_TOOLS.map(({ slug }) => ({ slug }));
@@ -75,6 +78,7 @@ export default async function ToolPreviewPage({ params }: Props) {
           </section>
       )}
       {!tool.trialDays && <p className={styles.warning}>{BETA_WARNING}</p>}
+      <SeoSocialLinks path={toolPreviewPath(tool)} />
     </main>
   );
 }
