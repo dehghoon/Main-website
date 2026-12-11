@@ -7,7 +7,7 @@ import { workbooks } from '@/lib/workbooks/catalog';
 import WorkbookBrowser from './workbook-browser';
 import styles from '../learning.module.css';
 
-const title = 'Structural Calculation Workbooks | Linkoteq';
+const title = 'Structural Engineering Excel Calculators & Workbooks | Linkoteq';
 const description = 'Browse structural Excel workbook summaries for wind, snow, steel, concrete, foundations and analysis.';
 const canonical = `${SITE_ORIGIN}/learning/workbooks`;
 
@@ -31,8 +31,9 @@ export default function WorkbooksPage() {
         <Link href="/learning">Learning &amp; Resources</Link>
       </nav>
       <header className={styles.hero}>
-        <h1>Calculation Workbooks</h1>
+        <h1>Structural Engineering Excel Workbooks</h1>
         <p>Find a workbook and see what goes in, where to read the results and which worked guides cover the same topic.</p>
+        <p>Explore the relationship between calculation workbooks and <Link href="/knowledge/ai-structural-engineering">structural engineering automation</Link>.</p>
       </header>
       <WorkbookBrowser privatePreviews={privatePreviews} />
       <p className={styles.notice}>
