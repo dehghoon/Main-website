@@ -95,7 +95,20 @@ export class DirectPublisher {
  }
  async prepare(job:Job,urls:string[],persist:(s:State)=>Promise<void>):Promise<State>{
   const caption=[job.description.replace(/\\n/g,'\n'),job.hashtags].filter(Boolean).join('\n\n');
-  if(job.platform==='facebook')return {phase:'waiting-media'};
+  if(job.platform==='facebook'){
+   if(job.kind==='image')return {phase:'waiting-media'};
+   const {data}=await this.graph(this.c.pageId+'/video_reels',{upload_phase:'start'});
+   const id=numeric(data?.video_id),u=new URL(String(data?.upload_url||''));
+   if(u.protocol!=='https:'||u.hostname!=='rupload.facebook.com'||u.username||u.password||u.port||u.hash||!u.pathname.endsWith('/'+id))fail('publish_invalid_upload_url');
+   await persist({phase:'preparing',container_id:id,provider:'direct'});
+   const response=await this.request(u.href,{method:'POST',headers:{Authorization:'OAuth '+this.c.metaToken,file_url:urls[0]},redirect:'error',signal:AbortSignal.timeout(45000)});
+   const result=await response.json().catch(()=>null);
+   if(!response.ok||result?.success!==true){
+    console.warn(JSON.stringify({event:'news_meta_reel_upload_rejected',http_status:response.status,code:Number.isSafeInteger(result?.error?.code)?result.error.code:null}));
+    fail('publish_reel_upload_failed');
+   }
+   const state:State={phase:'waiting-media',container_id:id,provider:'direct'};await persist(state);return state;
+  }
   if(job.platform==='instagram'){
    let container:string;
    if(job.kind==='video'){
@@ -152,7 +165,13 @@ export class DirectPublisher {
    const {data}=await this.graph(this.c.instagramId+'/media_publish',{creation_id:numeric(state.container_id)});return numeric(data?.id);
   }
   if(job.platform==='facebook'){
-   const {data}=job.kind==='image'?await this.graph(this.c.pageId+'/photos',{url:urls[0],caption,published:true}):await this.graph(this.c.pageId+'/videos',{file_url:urls[0],description:caption,published:true});
+   if(job.kind==='video'){
+    const id=numeric(state.container_id);
+    const {data}=await this.graph(this.c.pageId+'/video_reels',{upload_phase:'finish',video_id:id,video_state:'PUBLISHED',description:caption});
+    if(data?.success!==true)fail('publish_provider_rejected');
+    return id;
+   }
+   const {data}=await this.graph(this.c.pageId+'/photos',{url:urls[0],caption,published:true});
    const id=data?.post_id||data?.id;if(typeof id!=='string'||!/^\d+(_\d+)?$/.test(id))fail('publish_invalid_provider_id');return id;
   }
   const {response}=await this.li('posts',{author:'urn:li:organization:'+this.c.organizationId,commentary:caption,visibility:'PUBLIC',distribution:{feedDistribution:'MAIN_FEED',targetEntities:[],thirdPartyDistributionChannels:[]},content:{media:{id:state.media_urn,title:job.description.split('\n')[0].slice(0,200)}},lifecycleState:'PUBLISHED',isReshareDisabledByAuthor:false});
