@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import styles from "../tools.module.css";
 import Analysis2DLaunch from "./analysis-launch";
 
-const title = "2D Structural Analysis — Beams, Frames and Trusses | Linkoteq";
+const title = "Online 2D Structural Analysis for Beams, Frames and Trusses | Linkoteq";
 const description = "Preview Linkoteq 2D Analysis for plane beams, frames and trusses, with loads, reactions, internal-force diagrams and deflections. Beta integration under review.";
 const canonical = "https://www.linkoteq.com/tools/2d-analysis";
 export const metadata: Metadata = {
   title, description, alternates: { canonical },
-  openGraph: { title, description, url: canonical },
+  openGraph: { title, description, url: canonical }, twitter: { card: "summary", title, description },
   robots: { index: true, follow: true },
 };
 
