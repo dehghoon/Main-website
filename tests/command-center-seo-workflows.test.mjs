@@ -27,7 +27,7 @@ test('SEO URL validation accepts only Linkoteq canonical pages and trusted platf
 test('private SEO workflow schema blocks anonymous and ordinary authenticated database roles',async()=>{
  const {PGlite}=await import('@electric-sql/pglite');
  const db=new PGlite();
- await db.exec('create role anon; create role authenticated; create role service_role;');
+ await db.exec('create role anon; create role authenticated; create role service_role bypassrls;');
  await db.exec(fs.readFileSync('supabase/migrations/20261211122000_seo_page_reviews_social_links_tasks.sql','utf8'));
  for(const role of ['anon','authenticated']){
   await db.exec('set role '+role);
