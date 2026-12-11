@@ -44,8 +44,11 @@ export default async function WorkbookPage({ params }: Props) {
   const download = workbookAsset(id, 'workbook');
   const guides = learningResources.filter(({ id, guideHref }) => guideHref && workbook.guides.includes(id));
 
+  const canonical = SITE_ORIGIN + workbookPath(id);
+  const schema = { "@context": "https://schema.org", "@type": "WebPage", name: `${workbook.title} Excel Workbook`, description: workbook.summary, url: canonical, isPartOf: { "@type": "CollectionPage", name: "Structural Engineering Excel Workbooks", url: SITE_ORIGIN + "/learning/workbooks" } };
   return (
     <main className={learningStyles.page}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, "\\u003c") }} />
       <nav className={learningStyles.breadcrumbs} aria-label="Breadcrumb">
         <Link href="/learning">Learning &amp; Resources</Link>
         <span aria-hidden="true">/</span>
