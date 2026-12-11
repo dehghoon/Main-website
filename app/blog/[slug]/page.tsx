@@ -76,6 +76,57 @@ async function getFullArticle(slug:string):Promise<Article|null>{
  }catch{return null;}
 }
 
+const relatedTopics: Record<string, [string,string]> = {
+  "why-ai-needs-a-closer-look-at-structural-drawings-from-pdf-tiles-to-reviewable-labels": [
+    "AI structural drawing recognition",
+    "PDF drawing recognition is a developing step toward reviewable structural model reconstruction."
+  ],
+  "from-loads-to-bending-moments-a-practical-2d-structural-analysis-workflow": [
+    "structural analysis automation",
+    "Beam analysis is one component of a connected engineering calculation workflow."
+  ],
+  "from-project-location-to-roof-snow-load-connecting-climate-data-and-structural-models": [
+    "structural load workflow automation",
+    "Climate inputs and model geometry illustrate how engineering calculations can connect to structural models."
+  ],
+  "the-small-firm-automation-gap-in-structural-engineering": [
+    "AI for structural engineering",
+    "Connected drawing, model and calculation workflows address the handoff challenges discussed here."
+  ],
+  "choosing-canadian-wood-grades-in-a-beam-workflow-what-linkoteq-is-building": [
+    "structural member design workflows",
+    "Material selection and review are essential steps in connecting models with member checks."
+  ],
+  "from-reference-to-review-linkoteq-adds-structural-calculation-workbooks-to-learning": [
+    "engineering calculation automation",
+    "Calculation workbooks complement the developing connected engineering workflow."
+  ],
+  "safer-beta-access-for-linkoteq-s-3d-structural-editor": [
+    "online structural modeling",
+    "Controlled Beta access supports review of editable structural models."
+  ],
+  "from-import-to-edit-linkoteq-s-3d-editor-update": [
+    "online structural model editing",
+    "Model import and editing are central to the developing drawing-to-model workflow."
+  ],
+  "a-more-reliable-foundation-for-structural-models-linkoteq-core-v0-6": [
+    "structural model interoperability",
+    "A shared model schema supports the roadmap for connected structural engineering."
+  ],
+  "from-grid-beams-to-joist-bays-a-new-area-assignment-workflow-in-linkoteq": [
+    "structural modeling automation",
+    "Grid and member layout workflows are part of the broader model editing roadmap."
+  ],
+  "seven-checks-before-trusting-a-converted-structural-model": [
+    "structural model conversion and BIM interoperability",
+    "Model validation remains essential in AI-assisted engineering workflows."
+  ],
+  "csa-s16-w-section-verification": [
+    "structural steel member design",
+    "Steel member checks complement the broader structural engineering workflow."
+  ]
+};
+
 export default async function ArticlePage({params}:Props){
  const {slug}=await params;
  const article=await getFullArticle(slug);
@@ -96,5 +147,6 @@ export default async function ArticlePage({params}:Props){
  return <>
   <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(structuredData).replace(/</g,"\\u003c")}} />
   <ArticleClient initialArticle={article}/>
+  {relatedTopics[slug] && <aside aria-label="Related engineering workflow" style={{maxWidth:960,margin:"24px auto",padding:"24px 5vw"}}><h2>Related engineering workflow</h2><p>{relatedTopics[slug][1]} Explore Linkoteq’s <a href="/knowledge/ai-structural-engineering">{relatedTopics[slug][0]}</a> in the context of its AI structural engineering roadmap.</p></aside>}
  </>;
 }
