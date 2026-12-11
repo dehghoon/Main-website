@@ -13,8 +13,8 @@ export function keywordScore(i:Input){
  return {score,lower:Math.round(lower),upper:Math.round(lower+missing),coverage:100-missing,decision:score===null?'needs_evidence':score>=80?'high':score>=60?'consider':score>=40?'free_only':'defer',paidAuthorized:false};
 }
 export function keywordOpportunities(reports:any[],market:any[]){
- const report=reports.find(r=>Array.isArray(r.searchConsole?.countryQueries28));
- const rows=report?.searchConsole?.countryQueries28||[];
+ const report=reports.find(r=>Array.isArray(r.searchConsole?.data?.countryQueries28));
+ const rows=report?.searchConsole?.data?.countryQueries28||[];
  const cache=market[0];
  const volumes=new Map<string,Set<number>>();
  for(const r of cache?.rows||[]){if(r.status!=='ready')continue;for(const k of r.keywords||[]){if(typeof k.keyword!=='string'||!valid(k.volume))continue;const key=r.country+'|'+k.keyword.trim().toLowerCase();const s=volumes.get(key)||new Set<number>();s.add(k.volume);volumes.set(key,s);}}
