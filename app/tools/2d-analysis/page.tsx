@@ -16,10 +16,13 @@ export default function Analysis2DPreview() {
     <a className={styles.back} href="/tools">← Engineering tools</a>
     <header className={styles.intro}>
       <span className={styles.badge}>Beta · Integration under review</span>
-      <h1>2D Analysis</h1>
+      <h1>2D Structural Analysis for Beams, Frames and Trusses</h1>
       <p>Model plane beams, frames and trusses, apply supports and loads, and review reactions, axial and shear forces, bending moments and deflections.</p>
       <p>The workspace includes model import and export, Undo/Redo and report tools. It is based on the GPL-3.0 EduBeam application.</p>
       <p className={styles.warning}>For evaluation and feedback. Customer access is under review. Authorized owners and employees can open the workspace below. Do not rely on Beta results for professional engineering decisions.</p>
+      <h2>Beam analysis and shear and bending moment diagrams</h2>
+      <p>Define geometry, supports and loads, then review reactions, shear forces, bending moments and deflections. Analysis results are distinct from code-based member capacity checks.</p>
+      <p><a href="/tools/w-section">Explore steel W-section verification</a> · <a href="/learning/workbooks">Engineering workbooks</a></p>
       <Analysis2DLaunch />
       <p><a href="/knowledge/documentation">Engineering documentation</a></p>
     </header>
