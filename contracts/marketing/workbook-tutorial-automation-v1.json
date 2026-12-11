@@ -1,0 +1,45 @@
+{
+  "version": "1.0.0",
+  "workflow": "weekly-workbook-tutorials",
+  "schedule": "Thursday 09:00 America/Toronto",
+  "owner": "GPT8",
+  "implementation": "GPT4",
+  "duration_seconds": [
+    120,
+    180
+  ],
+  "language": "en",
+  "required": [
+    "catalog evidence",
+    "verified workbook limitations",
+    "timed storyboard",
+    "voiceover",
+    "Muse prompt",
+    "SEO title",
+    "thumbnail brief",
+    "five platform captions",
+    "canonical workbook link",
+    "UTM suggestions"
+  ],
+  "platforms": [
+    "linkedin",
+    "facebook",
+    "instagram",
+    "youtube",
+    "reddit"
+  ],
+  "connection_blockers": [
+    "youtube",
+    "reddit"
+  ],
+  "publication": "Owner approval required; no automatic publishing in this initial implementation; verify actual permalink before recording publication",
+  "seo": "GPT4 adds approved contextual tutorial and verified links to workbook page; GPT8 measures 7/28/90 days",
+  "storage": "private workbook_tutorial_drafts; one draft per scheduled week; never overwrite approved work",
+  "prohibited": [
+    "invented calculation results",
+    "private workbook disclosure",
+    "automatic paid video generation",
+    "unapproved publication",
+    "changes to Core or access rules"
+  ]
+}
