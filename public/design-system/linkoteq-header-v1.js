@@ -50,6 +50,7 @@ const knowledgeLinks = [
  ["News & Updates", accountOrigin + "/news"],
  ["Resources & Learning", accountOrigin + "/learning"],
  ["Excel Calculators", accountOrigin + "/learning/workbooks"],
+ ["Linkoteq Tutorials", accountOrigin + "/learning/tutorials"],
  ["Documentation", base + "/knowledge/documentation"],
  ["Structural Labeling", base + "/structural-labeling"],
 ];
