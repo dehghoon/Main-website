@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import ArticleClient, { type Article } from "./article-client";
+import SeoSocialLinks from "@/app/components/SeoSocialLinks";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -95,6 +96,7 @@ export default async function ArticlePage({params}:Props){
  };
  return <>
   <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(structuredData).replace(/</g,"\\u003c")}} />
+  <SeoSocialLinks path={"/blog/"+slug} />
   <ArticleClient initialArticle={article}/>
  </>;
 }
