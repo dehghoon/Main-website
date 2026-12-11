@@ -27,7 +27,7 @@ async function githubResponse(path:string,method='GET',body?:unknown){
  }throw Error('seo_github_access_required');
 }
 export async function runLighthouse(){await githubResponse('/actions/workflows/seo-weekly-audit.yml/dispatches','POST',{ref:'main'});}
-const allowed=new Set(['https://www.linkoteq.com/','https://www.linkoteq.com/tools','https://www.linkoteq.com/blog','https://www.linkoteq.com/tools/snow-load','https://www.linkoteq.com/tools/w-section']);
+const allowed=new Set(['https://www.linkoteq.com/','https://www.linkoteq.com/tools','https://www.linkoteq.com/blog',...['snow-load','w-section','3d-model','wind-load','seismic','2d-analysis','wood-design','concrete-beam'].map(slug=>'https://www.linkoteq.com/tools/'+slug),'https://www.linkoteq.com/knowledge/ai-structural-engineering','https://www.linkoteq.com/learning/workbooks']);
 export type AuditPage={url:string;strategy:string;scores?:Record<string,number|null>;issues?:{id:string;title:string;description:string;savingsMs:number}[];error?:string};
 export type Audit={schema:number;engine:string;generated_at:string;pages:AuditPage[]};
 export function validateAudit(input:unknown):Audit{
