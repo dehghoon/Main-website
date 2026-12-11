@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import {
   ArrowRight, FileSearch, Layers3, ListChecks, Repeat2, Wrench,
@@ -5,6 +6,8 @@ import {
 import ThreeDModelShowcase from "./components/three-d-model-showcase";
 import { PUBLIC_TOOLS, toolPreviewPath } from "@/lib/tool-discovery";
 import "./homepage.css";
+
+export const metadata: Metadata = { title: "Structural Engineering Software & Online Tools | Linkoteq", description: "Explore Linkoteq structural engineering software, online calculation tools, editable 3D modeling Beta and the AI drawing-to-model roadmap.", alternates: { canonical: "https://www.linkoteq.com/" }, openGraph: { title: "Structural Engineering Software & Online Tools | Linkoteq", description: "Explore online engineering tools, 3D modeling and the AI structural engineering roadmap.", url: "https://www.linkoteq.com/", images: ["https://www.linkoteq.com/tools/3d-model-preview.jpg"] }, twitter: { card: "summary_large_image", images: ["https://www.linkoteq.com/tools/3d-model-preview.jpg"] } };
 
 const CUSTOMER_DISCOVERY_URL = "https://discovery.linkoteq.com/";
 
@@ -32,7 +35,7 @@ export default function Home() {
       <section className="homeHero" aria-labelledby="homepage-heading">
         <div className="homeContainer homeHeroLayout">
           <div className="homeHeroCopy">
-            <h1 id="homepage-heading">Engineering tools from drawings to structural models</h1>
+            <h1 id="homepage-heading">Structural engineering software from drawings to 3D models</h1>
             <p>Explore snow-load and steel checks today, and see how Linkoteq is connecting drawings, calculations and 3D models.</p>
             <a className="homeButton homePrimary" href="#tools">Explore engineering tools <ArrowRight size={18} aria-hidden="true" /></a>
           </div>
