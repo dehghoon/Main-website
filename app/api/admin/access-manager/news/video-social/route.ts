@@ -1,10 +1,12 @@
 import {assetId,newsError,newsHeaders,newsOwner} from '@/lib/news/server';
-import {credentials,communities,checkCommunity,postReddit,postYoutube,Rejection} from '@/lib/news/video-networks';
+import {credentials,communities,checkCommunity,postReddit,postYoutube,Rejection,connectionStatus} from '@/lib/news/video-networks';
 export const maxDuration=300;
 const reply=(value:unknown)=>Response.json(value,{headers:newsHeaders});
 export async function POST(req:Request){
  try{
-  const {db,root}=await newsOwner(req),b=await req.json(),asset=assetId(b.assetId);
+  const {db,root}=await newsOwner(req),b=await req.json();
+  if(b.action==='connection-status')return reply({youtube:await connectionStatus('youtube'),reddit:await connectionStatus('reddit')});
+  const asset=assetId(b.assetId);
   const table=()=>db.from('news_video_destinations');
   if(b.action==='status'){
    const rows=await table().select('destination,status,post_url,detail').eq('asset_id',asset);

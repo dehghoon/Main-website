@@ -23,7 +23,8 @@ export async function credentials(network:'youtube'|'reddit'){
  const identity=await request(reddit?redditRoot+'/api/v1/me':'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',{headers:auth});
  const data=await identity.json();
  const name=reddit?data.name:data.items?.[0]?.snippet?.customUrl;
- if(!identity.ok||name?.toLowerCase()!==(reddit?'linkoteq':'@linkoteq'))throw Error('publish_account_mismatch');
+ if(!identity.ok){const reason=data.error?.errors?.[0]?.reason;throw Error(reason==='quotaExceeded'?'publish_quota_exceeded':identity.status===403?'publish_api_permission_denied':'publish_identity_check_failed');}
+ if(name?.toLowerCase()!==(reddit?'linkoteq':'@linkoteq'))throw Error('publish_account_mismatch');
  return auth;
 }
 type Headers=Awaited<ReturnType<typeof credentials>>;
@@ -69,4 +70,12 @@ export async function postYoutube(auth:Headers,title:string,description:string,u
  const id=(await sent.json()).id;
  if(!sent.ok||typeof id!=='string'||! /^[\w-]{11}$/.test(id))throw Error('receipt_missing');
  return 'https://www.youtube.com/watch?v='+id;
+}
+
+export async function connectionStatus(network:'youtube'|'reddit'){
+ const prefix=network.toUpperCase();
+ const missing=['CLIENT_ID','CLIENT_SECRET','REFRESH_TOKEN'].filter(k=>!process.env[prefix+'_'+k]);
+ if(missing.length)return {configured:false,verified:false,missing,error:'publish_account_not_connected'};
+ try{await credentials(network);return {configured:true,verified:true,missing:[]};}
+ catch(e){const allowed=['publish_reconnect_required','publish_quota_exceeded','publish_api_permission_denied','publish_identity_check_failed','publish_account_mismatch'];const message=e instanceof Error?e.message:'';return {configured:true,verified:false,missing:[],error:allowed.includes(message)?message:'publish_connection_check_failed'};}
 }
