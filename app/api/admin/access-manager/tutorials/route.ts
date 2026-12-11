@@ -1,11 +1,15 @@
 import {seoContext,seoError,privateHeaders} from '@/lib/seo/server';
-import {getWorkbook} from '@/lib/workbooks/catalog';
+import {getWorkbook,workbooks} from '@/lib/workbooks/catalog';
 export const dynamic='force-dynamic';
 export async function GET(request:Request){try{
  const {db}=await seoContext(request);
+ const intake=await db.from('workbook_tutorial_queue').upsert(workbooks.map(w=>({workbook_id:w.id})),{onConflict:'workbook_id',ignoreDuplicates:true});
+ if(intake.error)throw Error('seo_tutorial_queue_unavailable');
+ const queue=await db.from('workbook_tutorial_queue').select('workbook_id,created_at').order('created_at');
+ if(queue.error)throw Error('seo_tutorial_queue_unavailable');
  const r=await db.from('workbook_tutorial_drafts').select('id,week_start,workbook_id,title,package_text,status').order('week_start',{ascending:false}).limit(52);
  if(r.error)throw Error('seo_tutorial_storage_unavailable');
- return Response.json({drafts:r.data},{headers:privateHeaders});
+ return Response.json({drafts:r.data,queue:queue.data},{headers:privateHeaders});
 }catch(e){return seoError(e);}}
 export async function POST(request:Request){try{
  const {db}=await seoContext(request);
