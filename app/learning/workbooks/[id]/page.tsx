@@ -7,6 +7,7 @@ import { learningResources } from '@/lib/learning/catalog';
 import { getWorkbook, workbookCategories, workbookPath } from '@/lib/workbooks/catalog';
 import { privateWorkbookPreview, workbookAsset } from '@/lib/workbooks/assets';
 import WorkbookPreview from '../workbook-preview';
+import SeoSocialLinks from '@/app/components/SeoSocialLinks';
 import WorkbookDownload from './download';
 import learningStyles from '../../learning.module.css';
 import styles from '../workbooks.module.css';
@@ -73,6 +74,7 @@ export default async function WorkbookPage({ params }: Props) {
         <h2 id="related-guides">Related worked guides</h2>
         <ul>{guides.map((guide) => <li key={guide.id}><Link href={guide.guideHref!}>{guide.title}</Link></li>)}</ul>
       </section>}
+      <SeoSocialLinks path={workbookPath(id)} />
     </main>
   );
 }
