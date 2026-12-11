@@ -20,7 +20,8 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const tool = getTool((await params).slug);
-  const title = `${tool.name} | Linkoteq`;
+  const titles: Record<string,string> = { "snow-load": "Canadian Roof Snow Load Calculator", "w-section": "CSA S16 Steel W-Section Design Calculator", "3d-model": "Online 3D Structural Modeling Software" };
+  const title = `${titles[tool.slug] || tool.name} | Linkoteq`;
   const canonical = SITE_ORIGIN + toolPreviewPath(tool);
   const image = `${SITE_ORIGIN}/tools/${tool.slug}-preview.jpg`;
   return {
