@@ -9,7 +9,9 @@ export async function GET(request:Request){try{
  if(queue.error)throw Error('seo_tutorial_queue_unavailable');
  const r=await db.from('workbook_tutorial_drafts').select('id,week_start,workbook_id,title,package_text,status').order('week_start',{ascending:false}).limit(52);
  if(r.error)throw Error('seo_tutorial_storage_unavailable');
- return Response.json({drafts:r.data,queue:queue.data},{headers:privateHeaders});
+ const dispatches=await db.from('workbook_tutorial_dispatches').select('id,tutorial_id,platform,description,video_url,status,approved_at,external_post_url').order('updated_at',{ascending:false}).limit(260);
+ if(dispatches.error)throw Error('seo_tutorial_storage_unavailable');
+ return Response.json({drafts:r.data,queue:queue.data,dispatches:dispatches.data},{headers:privateHeaders});
 }catch(e){return seoError(e);}}
 export async function POST(request:Request){try{
  const b=await request.json();
@@ -21,6 +23,23 @@ export async function POST(request:Request){try{
   if(q.error||d.error)throw Error('seo_tutorial_queue_unavailable');
   const used=new Set(d.data.filter(x=>x.status!=='archived').map(x=>x.workbook_id));
   return Response.json({queue:q.data.filter(x=>getWorkbook(x.workbook_id)&&!used.has(x.workbook_id))},{headers:privateHeaders});
+ }
+ if(b.action==='edit'){
+  if(typeof b.id!=='string'||typeof b.title!=='string'||!b.title.trim()||b.title.length>200||typeof b.package_text!=='string'||!b.package_text.trim()||b.package_text.length>40000)return Response.json({error:'Invalid draft'},{status:400,headers:privateHeaders});
+  const r=await db.from('workbook_tutorial_drafts').update({title:b.title.trim(),package_text:b.package_text}).eq('id',b.id).eq('status','draft').select('id').maybeSingle();
+  return Response.json(r.data||{error:'Draft unavailable'},{status:r.error||!r.data?409:200,headers:privateHeaders});
+ }
+ if(b.action==='prepare-dispatch'){
+  if(typeof b.id!=='string'||!['linkedin','facebook','instagram'].includes(b.platform)||typeof b.description!=='string'||b.description.trim().length<40||b.description.length>2200||typeof b.video_url!=='string'||b.video_url.length>1200)return Response.json({error:'Invalid dispatch'},{status:400,headers:privateHeaders});
+  const t=await db.from('workbook_tutorial_drafts').select('id').eq('id',b.id).eq('status','approved').maybeSingle();
+  if(t.error||!t.data)return Response.json({error:'Approved tutorial required'},{status:409,headers:privateHeaders});
+  try{const u=new URL(b.video_url);if(u.origin!==new URL(root).origin||u.protocol!=='https:'||u.search||u.hash||u.username||u.password||!u.pathname.startsWith('/storage/v1/object/public/blog-media/workbook-tutorials/'+b.id+'/')||!u.pathname.toLowerCase().endsWith('.mp4'))throw Error();}catch{return Response.json({error:'Invalid video URL'},{status:400,headers:privateHeaders});}
+  const r=await db.from('workbook_tutorial_dispatches').insert({tutorial_id:b.id,platform:b.platform,description:b.description.trim(),video_url:b.video_url,status:'draft'}).select('id').single();
+  return Response.json(r.data||{error:'Dispatch already exists or unavailable'},{status:r.error?409:201,headers:privateHeaders});
+ }
+ if(b.action==='approve-dispatch'){
+  const r=await db.from('workbook_tutorial_dispatches').update({approved_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',b.id).eq('status','draft').is('approved_at',null).select('id').maybeSingle();
+  return Response.json(r.data||{error:'Dispatch unavailable'},{status:r.error||!r.data?409:200,headers:privateHeaders});
  }
  if(b.action==='dispatch'){
   if(typeof b.id!=='string'||!/^[0-9a-f-]{36}$/i.test(b.id))return Response.json({error:'Invalid dispatch ID'},{status:400,headers:privateHeaders});
