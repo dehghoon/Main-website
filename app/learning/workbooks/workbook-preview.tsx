@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { getWorkbook } from '@/lib/workbooks/catalog';
 import { localWorkbookPreview } from '@/lib/workbooks/previews';
 import styles from './workbooks.module.css';
 
@@ -21,7 +22,7 @@ export default function WorkbookPreview({ id, privatePreview, thumbnail = false 
   const src = remote ?? local.src;
   const { alt, caption } = previewCopy[remote ? 'worksheet' : local.kind];
   const image = (
-    <img src={src} alt={thumbnail ? '' : alt}
+    <img src={src} alt={thumbnail ? '' : `${getWorkbook(id)?.title ?? 'Structural engineering workbook'} — ${alt}`}
       loading={thumbnail ? 'lazy' : undefined}
       decoding="async"
       onError={remote ? () => setFailedPrivatePreview(remote) : undefined} />
