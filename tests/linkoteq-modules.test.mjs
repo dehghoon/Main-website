@@ -51,3 +51,13 @@ test("steel beam proposal separates its limited preview from complete design", a
   assert.match(workspace, /Maximum factored moment/);
   assert.match(workspace, /omits section classification/);
 });
+
+test("RC beam proposal does not imply a verified design standard", async () => {
+  const [page, workspace] = await Promise.all([
+    read("app/knowledge/linkoteq-modules/rc-flexure-and-shear/page.tsx"),
+    read("app/knowledge/linkoteq-modules/rc-flexure-and-shear/rc-beam-proposal.tsx"),
+  ]);
+  assert.match(page, /robots: \{ index: false, follow: false \}/);
+  assert.match(workspace, /generic formula preview/);
+  assert.match(workspace, /not assigned to an approved CSA, ACI or Eurocode profile/);
+});
