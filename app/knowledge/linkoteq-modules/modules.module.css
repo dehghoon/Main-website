@@ -90,7 +90,7 @@
   display: grid;
   grid-template-columns: minmax(300px, .82fr) minmax(0, 1.18fr);
   gap: 20px;
-  align-items: start;
+  align-items: flex-start;
   margin-top: 24px;
 }
 
@@ -132,7 +132,7 @@
 }
 .actions button[type="button"] { color: var(--ink); background: #fff; }
 
-.resultsHeader { display: flex; justify-content: space-between; gap: 16px; align-items: start; }
+.resultsHeader { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
 .resultGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
 .resultCard { padding: 18px; border-radius: 14px; background: #eef3ed; }
 .resultCard span, .resultCard strong { display: block; }
