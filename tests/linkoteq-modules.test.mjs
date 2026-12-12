@@ -31,3 +31,13 @@ test("wind proposal page preserves review-only disclosures", async () => {
   assert.match(workspace, /Formula preview/);
   assert.match(workspace, /not an engineering result/);
 });
+
+test("snow proposal page remains a non-indexed formula preview", async () => {
+  const [page, workspace] = await Promise.all([
+    read("app/knowledge/linkoteq-modules/roof-snow-and-drift/page.tsx"),
+    read("app/knowledge/linkoteq-modules/roof-snow-and-drift/snow-proposal.tsx"),
+  ]);
+  assert.match(page, /robots: \{ index: false, follow: false \}/);
+  assert.match(workspace, /Specified roof snow load/);
+  assert.match(workspace, /Geometry-derived drift factors/);
+});
