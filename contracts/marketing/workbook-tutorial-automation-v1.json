@@ -61,7 +61,7 @@
     "integration_requirement": "Extract or reuse provider modules behind an independent tutorial dispatch ledger; never create fake news assets or invoke news_confirm_publication for tutorials. Enable additional networks only after verified adapter support. No automatic retry after ambiguous provider write."
   },
   "tutorial_library": {
-    "navigation": "Resources & eLearning",
+    "navigation": "Knowledge Center",
     "label": "Linkoteq Tutorials",
     "visibility": "all approved completed tutorials with verified public video URLs only",
     "workbook_backlink_owner": "GPT8 initiates and verifies placement on corresponding workbook page; GPT4 implements authorized integration",
@@ -70,5 +70,17 @@
     "queue_key": "canonical workbook ID",
     "backfill": "existing catalog, excluding completed tutorials; idempotent",
     "bidirectional_links": true
+  },
+  "module_priority": {
+    "selection": "First select an unused workbook with a completed, validated, publicly released corresponding Linkoteq Module; verify canonical URL and workbook ID from production catalog. Otherwise select an unused workbook.",
+    "required_when_available": [
+      "module canonical URL",
+      "workbook canonical URL",
+      "verified matching example inputs and outputs",
+      "module demonstration in storyboard and voiceover",
+      "reciprocal module/workbook/tutorial links",
+      "code edition and limitations"
+    ],
+    "prototype_policy": "Never promote or index proposal branch routes as released."
   }
 }
