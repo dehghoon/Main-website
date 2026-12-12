@@ -21,3 +21,13 @@ test("proposal hub is explicitly non-production and non-indexable", async () => 
   assert.match(page, /Proposal branch only/);
   assert.match(page, /not deployed|is deployed, indexed or approved/);
 });
+
+test("wind proposal page preserves review-only disclosures", async () => {
+  const [page, workspace] = await Promise.all([
+    read("app/knowledge/linkoteq-modules/wind-asce-7-10/page.tsx"),
+    read("app/knowledge/linkoteq-modules/wind-asce-7-10/wind-proposal.tsx"),
+  ]);
+  assert.match(page, /robots: \{ index: false, follow: false \}/);
+  assert.match(workspace, /Formula preview/);
+  assert.match(workspace, /not an engineering result/);
+});
