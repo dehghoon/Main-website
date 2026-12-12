@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { calculateWindProposal, DEFAULT_WIND_PROPOSAL_INPUTS } from "../lib/linkoteq-modules/wind-proposal.ts";
 import { calculateSnowProposal, DEFAULT_SNOW_PROPOSAL_INPUTS } from "../lib/linkoteq-modules/snow-proposal.ts";
+import { calculateSteelBeamProposal, DEFAULT_STEEL_BEAM_PROPOSAL_INPUTS } from "../lib/linkoteq-modules/steel-beam-proposal.ts";
 
 test("wind proposal produces a transparent pressure and force example", () => {
   const result = calculateWindProposal(DEFAULT_WIND_PROPOSAL_INPUTS);
@@ -22,4 +23,18 @@ test("snow proposal reproduces the published 2.32 kPa uniform example", () => {
 
 test("snow proposal rejects invalid factors", () => {
   assert.throws(() => calculateSnowProposal({ ...DEFAULT_SNOW_PROPOSAL_INPUTS, basicFactor: 0 }), /greater than zero/);
+});
+
+test("steel beam proposal separates strength and serviceability", () => {
+  const result = calculateSteelBeamProposal(DEFAULT_STEEL_BEAM_PROPOSAL_INPUTS);
+  assert.equal(result.maximumMomentKnm, 90);
+  assert.equal(result.maximumShearKn, 60);
+  assert.equal(result.previewMomentResistanceKnm, 315);
+  assert.ok(Math.abs(result.immediateDeflectionMm - 5.0625) < 1e-9);
+  assert.equal(result.preliminaryStatus, "PASS");
+});
+
+test("steel beam proposal flags an overloaded section", () => {
+  const result = calculateSteelBeamProposal({ ...DEFAULT_STEEL_BEAM_PROPOSAL_INPUTS, plasticSectionModulusCm3: 100 });
+  assert.equal(result.preliminaryStatus, "REVIEW");
 });

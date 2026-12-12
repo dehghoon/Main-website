@@ -41,3 +41,13 @@ test("snow proposal page remains a non-indexed formula preview", async () => {
   assert.match(workspace, /Specified roof snow load/);
   assert.match(workspace, /Geometry-derived drift factors/);
 });
+
+test("steel beam proposal separates its limited preview from complete design", async () => {
+  const [page, workspace] = await Promise.all([
+    read("app/knowledge/linkoteq-modules/steel-beam-selection/page.tsx"),
+    read("app/knowledge/linkoteq-modules/steel-beam-selection/steel-beam-proposal.tsx"),
+  ]);
+  assert.match(page, /robots: \{ index: false, follow: false \}/);
+  assert.match(workspace, /Maximum factored moment/);
+  assert.match(workspace, /omits section classification/);
+});

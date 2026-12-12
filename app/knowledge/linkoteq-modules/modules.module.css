@@ -139,6 +139,18 @@
 .resultCard span { color: var(--muted); font-size: .86rem; }
 .resultCard strong { margin-top: 8px; font-size: clamp(1.35rem, 3vw, 2rem); font-variant-numeric: tabular-nums; }
 
+.statusPass, .statusReview {
+  display: inline-flex;
+  width: fit-content;
+  margin-top: 9px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: .78rem;
+  font-weight: 800;
+}
+.statusPass { color: #17633d; background: #dff4e7; }
+.statusReview { color: #7d3c12; background: #ffead8; }
+
 .formula {
   margin-top: 18px;
   padding: 16px 18px;
