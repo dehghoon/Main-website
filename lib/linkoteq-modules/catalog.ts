@@ -48,6 +48,14 @@ export const LINKOTEQ_MODULE_PROPOSALS: readonly LinkoteqModuleProposal[] = [
     summary: "Review the source worksheet's weld and base-metal resistance arithmetic with live inputs and a trace.",
     readiness: "Page proposal",
   },
+  {
+    slug: "anchor-rod-plate-washer-dimensions",
+    title: "Anchor Rod Plate Washer Dimensions",
+    category: "Steel",
+    sourceWorkbook: "Plate Washer Dimensions for Anchor Rods",
+    summary: "Explore the worksheet arithmetic for square plate side, bearing pressure and washer thickness.",
+    readiness: "Page proposal",
+  },
 ];
 
 export const linkoteqModulePath = (slug: string) => `/knowledge/linkoteq-modules/${slug}`;

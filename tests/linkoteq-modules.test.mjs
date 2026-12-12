@@ -74,3 +74,16 @@ test("fillet weld preview has catalog entry, historical basis and no engineering
   assert.match(workspace, /S16-09/);
   assert.match(catalog, /slug: "fillet-weld-strength"/);
 });
+
+test("anchor washer preview discloses unverified code edition and has a catalog entry", async () => {
+  const [page, workspace, catalog] = await Promise.all([
+    read("app/knowledge/linkoteq-modules/anchor-rod-plate-washer-dimensions/page.tsx"),
+    read("app/knowledge/linkoteq-modules/anchor-rod-plate-washer-dimensions/anchor-washer-proposal.tsx"),
+    read("lib/linkoteq-modules/catalog.ts"),
+  ]);
+  assert.match(page, /robots: \{ index: false, follow: false \}/);
+  assert.match(workspace, /Formula preview/);
+  assert.match(workspace, /Not approved for professional engineering use/);
+  assert.match(workspace, /Code edition not identified/);
+  assert.match(catalog, /slug: "anchor-rod-plate-washer-dimensions"/);
+});

@@ -84,3 +84,37 @@ test("fillet weld rejects invalid numbers, geometry, angles and factors", () => 
     assert.throws(() => calculateFilletWeldProposal({ ...DEFAULT_FILLET_WELD_INPUTS, ...patch }));
   }
 });
+
+import { calculateAnchorWasherProposal, DEFAULT_ANCHOR_WASHER_INPUTS } from "../lib/linkoteq-modules/anchor-washer-proposal.ts";
+
+test("anchor washer matches nine cached source outputs", () => {
+  const result = calculateAnchorWasherProposal(DEFAULT_ANCHOR_WASHER_INPUTS);
+  const expected = { holeDiameterMm: 27.4, bearingMpa: 19.3375, rodForceN: 172837.92112015648,
+    requiredAreaMm2: 8937.9661859163025, requiredSideMm: 97.60948576377487,
+    pressureMpa: 11.122593374127279, lineLoadNPerMm: 1412.5693585141644,
+    momentNmm: 1751614.2559447337, thicknessMm: 14.294385448313875 };
+  for (const [key, value] of Object.entries(expected)) {
+    assert.ok(Math.abs(result[key as keyof typeof result] - value) < Math.max(1e-10, Math.abs(value) * 1e-12), key);
+  }
+});
+
+test("anchor washer at calculated side has pressure equal to worksheet bearing value", () => {
+  const initial = calculateAnchorWasherProposal(DEFAULT_ANCHOR_WASHER_INPUTS);
+  const result = calculateAnchorWasherProposal({ ...DEFAULT_ANCHOR_WASHER_INPUTS, plateSideMm: initial.requiredSideMm });
+  assert.ok(Math.abs(result.pressureMpa - result.bearingMpa) < 1e-10);
+});
+
+test("anchor washer doubling plate yield changes thickness by inverse square root", () => {
+  const initial = calculateAnchorWasherProposal(DEFAULT_ANCHOR_WASHER_INPUTS);
+  const result = calculateAnchorWasherProposal({ ...DEFAULT_ANCHOR_WASHER_INPUTS, plateYieldMpa: 600 });
+  assert.ok(Math.abs(result.thicknessMm - initial.thicknessMm / Math.sqrt(2)) < 1e-10);
+  assert.equal(result.requiredSideMm, initial.requiredSideMm);
+});
+
+test("anchor washer rejects invalid and degenerate geometry", () => {
+  for (const patch of [{ plateSideMm: 27.4 }, { plateSideMm: 20 }, { concreteStrengthMpa: 0 },
+    { rodDiameterMm: -1 }, { steelFactor: 1.1 }, { concreteFactor: NaN },
+    { rodYieldMpa: Infinity }, { rodDiameterMm: Number.MAX_VALUE }]) {
+    assert.throws(() => calculateAnchorWasherProposal({ ...DEFAULT_ANCHOR_WASHER_INPUTS, ...patch }));
+  }
+});
