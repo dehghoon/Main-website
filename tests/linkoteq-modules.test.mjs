@@ -61,3 +61,16 @@ test("RC beam proposal does not imply a verified design standard", async () => {
   assert.match(workspace, /generic formula preview/);
   assert.match(workspace, /not assigned to an approved CSA, ACI or Eurocode profile/);
 });
+
+test("fillet weld preview has catalog entry, historical basis and no engineering verdict", async () => {
+  const [page, workspace, catalog] = await Promise.all([
+    read("app/knowledge/linkoteq-modules/fillet-weld-strength/page.tsx"),
+    read("app/knowledge/linkoteq-modules/fillet-weld-strength/fillet-weld-proposal.tsx"),
+    read("lib/linkoteq-modules/catalog.ts"),
+  ]);
+  assert.match(page, /robots: \{ index: false, follow: false \}/);
+  assert.match(workspace, /Formula preview/);
+  assert.match(workspace, /Not approved for professional engineering use/);
+  assert.match(workspace, /S16-09/);
+  assert.match(catalog, /slug: "fillet-weld-strength"/);
+});

@@ -52,3 +52,35 @@ test("RC beam proposal reports separate flexure and shear ratios", () => {
 test("RC beam proposal rejects reinforcement outside the section", () => {
   assert.throws(() => calculateRcBeamProposal({ ...DEFAULT_RC_BEAM_PROPOSAL_INPUTS, coverMm: 490 }), /do not fit/);
 });
+
+import { calculateFilletWeldProposal, DEFAULT_FILLET_WELD_INPUTS } from "../lib/linkoteq-modules/fillet-weld-proposal.ts";
+
+test("fillet weld source cached example matches all six calculated cells", () => {
+  const result = calculateFilletWeldProposal(DEFAULT_FILLET_WELD_INPUTS);
+  assert.equal(result.sine, 0);
+  assert.ok(Math.abs(result.throatMm - 14.142135623730949) < 1e-10);
+  assert.ok(Math.abs(result.weldNPerMm - 3491.6225748210536) < 1e-8);
+  assert.ok(Math.abs(result.baseNPerMm - 4040.1000000000008) < 1e-8);
+  assert.ok(Math.abs(result.weldKn - 443.43606700227383) < 1e-8);
+  assert.ok(Math.abs(result.baseKn - 513.09270000000015) < 1e-8);
+  assert.equal(result.lowerPreviewKn, result.weldKn);
+});
+
+test("fillet weld transverse angle increases weld only, and doubling length doubles both totals", () => {
+  const initial = calculateFilletWeldProposal(DEFAULT_FILLET_WELD_INPUTS);
+  const transverse = calculateFilletWeldProposal({ ...DEFAULT_FILLET_WELD_INPUTS, angleDeg: 90 });
+  assert.ok(Math.abs(transverse.weldKn - initial.weldKn * 1.5) < 1e-8);
+  assert.equal(transverse.baseKn, initial.baseKn);
+  assert.equal(transverse.lowerPreviewKn, transverse.baseKn);
+  const double = calculateFilletWeldProposal({ ...DEFAULT_FILLET_WELD_INPUTS, lengthMm: 254 });
+  assert.equal(double.weldKn, 2 * initial.weldKn);
+  assert.equal(double.baseKn, 2 * initial.baseKn);
+});
+
+test("fillet weld rejects invalid numbers, geometry, angles and factors", () => {
+  for (const patch of [{ lengthMm: 0 }, { legMm: -1 }, { angleDeg: -1 }, { angleDeg: 91 },
+    { resistanceFactor: 0 }, { resistanceFactor: 1.01 }, { orientationFactor: NaN },
+    { electrodeUltimateMpa: Infinity }, { lengthMm: Number.MAX_VALUE }]) {
+    assert.throws(() => calculateFilletWeldProposal({ ...DEFAULT_FILLET_WELD_INPUTS, ...patch }));
+  }
+});

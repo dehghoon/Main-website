@@ -40,6 +40,14 @@ export const LINKOTEQ_MODULE_PROPOSALS: readonly LinkoteqModuleProposal[] = [
     summary: "A proposed concrete section workspace for geometry, reinforcement, demands and governing utilization.",
     readiness: "Page proposal",
   },
+  {
+    slug: "fillet-weld-strength",
+    title: "Fillet Weld Strength",
+    category: "Steel",
+    sourceWorkbook: "Fillet Weld Strength (historical S16-09)",
+    summary: "Review the source worksheet's weld and base-metal resistance arithmetic with live inputs and a trace.",
+    readiness: "Page proposal",
+  },
 ];
 
 export const linkoteqModulePath = (slug: string) => `/knowledge/linkoteq-modules/${slug}`;
