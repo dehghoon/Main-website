@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+
+test("Knowledge Center navigation exposes Linkoteq Modules", async () => {
+  const [sharedHeader, reactHeader] = await Promise.all([
+    read("public/design-system/linkoteq-header-v1.js"),
+    read("app/components/site-header.tsx"),
+  ]);
+  for (const source of [sharedHeader, reactHeader]) {
+    assert.match(source, /Linkoteq Modules/);
+    assert.match(source, /knowledge\/linkoteq-modules/);
+  }
+});
+
+test("proposal hub is explicitly non-production and non-indexable", async () => {
+  const page = await read("app/knowledge/linkoteq-modules/page.tsx");
+  assert.match(page, /robots: \{ index: false, follow: false \}/);
+  assert.match(page, /Proposal branch only/);
+  assert.match(page, /not deployed|is deployed, indexed or approved/);
+});

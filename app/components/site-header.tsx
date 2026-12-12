@@ -135,6 +135,7 @@ export default function SiteHeader() {
         {employeeOperations&&<a href="/employee/operations" onClick={()=>setMobileOpen(false)}>Employee Operations</a>}
         <span className="mobileGroupLabel">Explore</span>
         <a href="/blog" onClick={() => setMobileOpen(false)}>Blog</a>
+        <a href="/knowledge/linkoteq-modules" onClick={() => setMobileOpen(false)}>Linkoteq Modules</a>
         <a href="/knowledge/documentation" onClick={() => setMobileOpen(false)}>Documentation</a>
         <a href="/pricing" onClick={() => setMobileOpen(false)}>Pricing</a>
         <a href="/about" onClick={() => setMobileOpen(false)}>About</a>
@@ -150,6 +151,7 @@ export default function SiteHeader() {
             Knowledge Center <ChevronDown size={14} />
           </button>
           <div className="navDropdown knowledgeDropdown">
+            <a href="/knowledge/linkoteq-modules">Linkoteq Modules</a>
             <a href="/knowledge/documentation">Documentation</a>
             <a href="/structural-labeling"><Tag size={16} /> Structural Labeling</a>
           </div>

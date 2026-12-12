@@ -49,6 +49,7 @@ const aboutLinks = [
 const knowledgeLinks = [
  ["News & Updates", accountOrigin + "/news"],
  ["Resources & Learning", accountOrigin + "/learning"],
+ ["Linkoteq Modules", accountOrigin + "/knowledge/linkoteq-modules"],
  ["Excel Calculators", accountOrigin + "/learning/workbooks"],
  ["Documentation", base + "/knowledge/documentation"],
  ["Structural Labeling", base + "/structural-labeling"],
