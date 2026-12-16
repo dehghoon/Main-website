@@ -17,4 +17,13 @@ export const additionalDevelopmentTools = [
     targetCore: "Core 0.6 compatibility review",
     activityPath: null,
   },
+  {
+    tool: "Structural BIM and Drawings (GPT-9)",
+    repository: "Linko-teq/linkoteq-structural-drawing",
+    commit: null,
+    evidencePath: null,
+    currentCore: "Phase 0: runtime not verified",
+    targetCore: "Core 0.6 compatibility review",
+    activityPath: null,
+  },
 ] as const;
